@@ -7,6 +7,7 @@ from app.schemas.base import SchemaBase
 
 
 class PlannedMealCreate(SchemaBase):
+    """Validate fields for creating a planned meal."""
     meal_date: date = Field(
         examples=["2026-01-20"],
     )
@@ -16,6 +17,7 @@ class PlannedMealCreate(SchemaBase):
 
 
 class PlannedMealResponse(SchemaBase):
+    """Describe a planned meal returned by the API."""
     id: int = Field(gt=0, examples=[7])
     meal_plan_id: int = Field(gt=0, examples=[3])
     meal_date: date = Field(examples=["2026-01-20"])

@@ -6,6 +6,7 @@ from app.schemas.base import SchemaBase
 
 
 class MealPlanDates(SchemaBase):
+    """Define the date range for a meal plan."""
     start_date: date = Field(examples=["2026-01-01"])
     end_date: date = Field(examples=["2026-01-31"])
 
@@ -17,6 +18,7 @@ class MealPlanDates(SchemaBase):
 
 
 class MealPlanCreate(MealPlanDates):
+    """Validate fields for creating a meal plan."""
     client_id: int = Field(
         gt=0,
         examples=[2],
@@ -24,10 +26,12 @@ class MealPlanCreate(MealPlanDates):
 
 
 class MealPlanUpdate(MealPlanDates):
+    """Validate fields for updating a meal plan."""
     pass
 
 
 class MealPlanResponse(MealPlanDates):
+    """Describe a meal plan returned by the API."""
     id: int = Field(gt=0, examples=[3])
     client_id: int = Field(gt=0, examples=[2])
     created_at: datetime = Field(

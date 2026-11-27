@@ -7,6 +7,7 @@ from app.schemas.base import SchemaBase
 
 
 class UserCreate(SchemaBase):
+    """Validate fields for creating a user."""
     email: EmailStr = Field(
         examples=["client@example.com"],
     )
@@ -23,6 +24,7 @@ class UserCreate(SchemaBase):
 
 
 class UserUpdate(SchemaBase):
+    """Validate fields for updating a user."""
     email: EmailStr = Field(
         examples=["client@example.com"],
     )
@@ -34,6 +36,7 @@ class UserUpdate(SchemaBase):
 
 
 class UserResponse(SchemaBase):
+    """Describe a user returned by the API."""
     id: int = Field(gt=0, examples=[1])
     email: EmailStr = Field(examples=["client@example.com"])
     full_name: str = Field(examples=["Jordan Lee"])

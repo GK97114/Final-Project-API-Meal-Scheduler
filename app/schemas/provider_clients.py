@@ -6,6 +6,7 @@ from app.schemas.base import SchemaBase
 
 
 class ProviderClientCreate(SchemaBase):
+    """Validate fields for creating a provider-client relationship."""
     client_id: int = Field(
         gt=0,
         description="ID of the client to assign to the provider.",
@@ -14,6 +15,7 @@ class ProviderClientCreate(SchemaBase):
 
 
 class ProviderClientResponse(SchemaBase):
+    """Describe a provider-client relationship returned by the API."""
     provider_id: int = Field(gt=0, examples=[1])
     client_id: int = Field(gt=0, examples=[2])
     created_at: datetime = Field(

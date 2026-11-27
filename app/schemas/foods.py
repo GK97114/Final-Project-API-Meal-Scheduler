@@ -7,6 +7,7 @@ from app.schemas.base import SchemaBase
 
 
 class FoodBase(SchemaBase):
+    """Define fields shared by all food schemas."""
     name: str = Field(
         min_length=1,
         max_length=120,
@@ -49,14 +50,17 @@ class FoodBase(SchemaBase):
 
 
 class FoodCreate(FoodBase):
+    """Validate fields for creating a food."""
     pass
 
 
 class FoodUpdate(FoodBase):
+    """Validate fields for updating a food."""
     pass
 
 
 class FoodResponse(FoodBase):
+    """Describe a food returned by the API."""
     id: int = Field(gt=0, examples=[12])
     owner_id: int | None = Field(
         default=None,

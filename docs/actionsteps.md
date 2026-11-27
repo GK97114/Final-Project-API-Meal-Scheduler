@@ -129,6 +129,8 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 ## Phase 2: Domain schemas and models
 
 - Define domain entities, enums, and Pydantic request/response schemas from the design.
+- To create the schemas, us pydantic import's `Basemodel`, `ConfigDict`, and `Field` library functions/variables to set a base for all schemas to follow, then apply all your buisness logic constraints towards being validated by pydantic
+- Make sure that each CRUD function each schema has is created as well, including the Response as a class
 - Validate important input rules at the schema boundary.
 - Keep API schemas separate from persistence models so either backend can implement the same service contract.
 - Add focused schema tests.

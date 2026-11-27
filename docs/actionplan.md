@@ -56,41 +56,41 @@ Put this in `docs/design.md`. It becomes your test plan.
 
 ## Phase 1: Project skeleton (memory mode)
 
-- Your folder structure is already in place. Make sure every package has an `__init__.py`.
-- Install dependencies, create `.env` with `STORAGE_BACKEND=memory`, and add `SECRET_KEY`, `JWT_ALGORITHM`, and `ACCESS_TOKEN_EXPIRE_MINUTES`.
-- Set up `pytest.ini` with `unit`, `integration`, and `conformance` markers.
-- Set up `ruff` and optionally `mypy`.
-- Don't touch Docker, Postgres, or Alembic yet. Nothing here needs them.
+- [x] Your folder structure is already in place. Make sure every package has an `__init__.py`.
+- [x] Install dependencies, create `.env` with `STORAGE_BACKEND=memory`, and add `SECRET_KEY`, `JWT_ALGORITHM`, and `ACCESS_TOKEN_EXPIRE_MINUTES`.
+- [x] Set up `pytest.ini` with `unit`, `integration`, and `conformance` markers.
+- [x] Set up `ruff` and optionally `mypy`.
+- [x] Don't touch Docker, Postgres, or Alembic yet. Nothing here needs them.
 
 ## Phase 2: Schemas and domain models
 
-- Pydantic schemas for each resource, with `Create`, `Update`, and `Response` variants, using `extra="forbid"` as in your library project.
-- Enums for `Role`, `MealType`, and `MealStatus`.
-- Validation in the schemas: non-negative macros, positive servings, `end_date >= start_date`.
-- Plain domain objects for the in-memory store, matching the pattern in `in_memory_store.py`.
-- Add examples to every schema field now, since they feed the Swagger docs.
+- [x] Pydantic schemas for each resource, with `Create`, `Update`, and `Response` variants, using `extra="forbid"` as in your library project.
+- [x] Enums for `Role`, `MealType`, and `MealStatus`.
+- [x] Validation in the schemas: non-negative macros, positive servings, `end_date >= start_date`.
+- [ ] Plain domain objects for the in-memory store, matching the pattern in `in_memory_store.py`.
+- [ ] Add examples to every schema field now, since they feed the Swagger docs.
 
 ## Phase 3: Service layer (memory first) and unit tests
 
-- Abstract interfaces for each service: `UserService`, `FoodService`, `GoalService`, `PlanService`, `MealService`.
-- In-memory implementations with the shared store and `RLock`.
-- All business rules and ownership checks live here, raising domain exceptions: `MealSlotConflictError`, `PlanOverlapError`, `InvalidTransitionError`, `FutureMealError`, `ClientNotAssignedError`, `DuplicateEmailError`.
-- Unit tests as you go, covering each rule, each valid and invalid transition, and each permission case at the service level.
-- Services receive the acting user as a parameter, so authorization can be tested without HTTP.
+- [ ] Abstract interfaces for each service: `UserService`, `FoodService`, `GoalService`, `PlanService`, `MealService`.
+- [ ] In-memory implementations with the shared store and `RLock`.
+- [ ] All business rules and ownership checks live here, raising domain exceptions: `MealSlotConflictError`, `PlanOverlapError`, `InvalidTransitionError`, `FutureMealError`, `ClientNotAssignedError`, `DuplicateEmailError`.
+- [ ] Unit tests as you go, covering each rule, each valid and invalid transition, and each permission case at the service level.
+- [ ] Services receive the acting user as a parameter, so authorization can be tested without HTTP.
 
 ## Phase 4: Authentication and authorization
 
 **Authentication (who are you):**
-- `POST /auth/register` and `POST /auth/token` (OAuth2 password flow, so Swagger's Authorize button works).
-- Password hashing with argon2.
-- JWTs with short expiry, containing the user ID and role.
-- `get_current_user` dependency returning `401` for missing, expired, malformed, or tampered tokens.
-- Registration should not allow self-assigning `admin` or `provider`. Decide how providers get created (an admin endpoint or a seed script).
+- [ ] `POST /auth/register` and `POST /auth/token` (OAuth2 password flow, so Swagger's Authorize button works).
+- [ ] Password hashing with argon2.
+- [ ] JWTs with short expiry, containing the user ID and role.
+- [ ] `get_current_user` dependency returning `401` for missing, expired, malformed, or tampered tokens.
+- [ ] Registration should not allow self-assigning `admin` or `provider`. Decide how providers get created (an admin endpoint or a seed script).
 
 **Authorization (what may you do):**
-- `require_role("provider", "admin")` dependency for role checks.
-- Relationship checks in services (`provider_can_access_client`).
-- Unit tests for the auth module: hashing, token creation, expiry, and tampering.
+- [ ] `require_role("provider", "admin")` dependency for role checks.
+- [ ] Relationship checks in services (`provider_can_access_client`).
+- [ ] Unit tests for the auth module: hashing, token creation, expiry, and tampering.
 
 ## Phase 5: Endpoints
 
@@ -109,14 +109,14 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints fr
 
 ## Phase 6: Standardized errors
 
-- One `ProblemDetails` schema (RFC 9457 style: `type`, `title`, `status`, `detail`, `instance`).
-- Exception handlers for each domain exception, plus overrides for `RequestValidationError` (422) and `HTTPException`.
-- Reference the error schema in every route's `responses={...}` so the OpenAPI spec is truthful, including `401`, `403`, `404`, `409`, and `422`.
+- [ ] One `ProblemDetails` schema (RFC 9457 style: `type`, `title`, `status`, `detail`, `instance`).
+- [ ] Exception handlers for each domain exception, plus overrides for `RequestValidationError` (422) and `HTTPException`.
+- [ ] Reference the error schema in every route's `responses={...}` so the OpenAPI spec is truthful, including `401`, `403`, `404`, `409`, and `422`.
 
 ## Phase 7: Integration and negative tests (memory backend)
 
-- Fixtures: `anon_client`, `client_user`, `provider_user`, `other_provider_user`, `admin_user`.
-- A parametrized negative-test table:
+- [ ] Fixtures: `anon_client`, `client_user`, `provider_user`, `other_provider_user`, `admin_user`.
+- [ ] A parametrized negative-test table:
 
 | Case | Expected |
 | --- | --- |
@@ -131,31 +131,31 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints fr
 | Missing field, wrong type, extra field | `422` |
 | Nonexistent ID | `404` |
 
-- Assert on the error body shape too, not just the status code.
+- [ ] Assert on the error body shape too, not just the status code.
 
 ## Phase 8: Database layer
 
 Only start this once the memory-backed API works end to end.
 
-- Docker Compose for Postgres, `scripts/setup_database.sql` (extensions and test database), and Alembic.
-- SQLAlchemy models, repositories, and `Database*Service` classes behind the same interfaces.
-- The first migration includes the constraints: `UNIQUE (plan_id, meal_date, meal_type)`, `CHECK` constraints on macros and servings, and foreign keys. Store timestamps as UTC.
-- Repository integration tests against `app_db_test`.
-- Parametrize the router tests over both backends, and mark the database param as `integration`.
-- **Concurrency test (database only):** two simultaneous requests for the same meal slot, and exactly one succeeds.
+- [ ] Docker Compose for Postgres, `scripts/setup_database.sql` (extensions and test database), and Alembic.
+- [ ] SQLAlchemy models, repositories, and `Database*Service` classes behind the same interfaces.
+- [ ] The first migration includes the constraints: `UNIQUE (plan_id, meal_date, meal_type)`, `CHECK` constraints on macros and servings, and foreign keys. Store timestamps as UTC.
+- [ ] Repository integration tests against `app_db_test`.
+- [ ] Parametrize the router tests over both backends, and mark the database param as `integration`.
+- [ ] **Concurrency test (database only):** two simultaneous requests for the same meal slot, and exactly one succeeds.
 
 ## Phase 9: Conformance tests
 
-- Run Schemathesis against `/openapi.json` with an auth header, first on memory, then on the database.
-- Fix every mismatch between spec and behavior. Typical findings are undocumented status codes and responses that don't match `response_model`.
-- Add a check that every error response matches the `ProblemDetails` schema.
+- [ ] Run Schemathesis against `/openapi.json` with an auth header, first on memory, then on the database.
+- [ ] Fix every mismatch between spec and behavior. Typical findings are undocumented status codes and responses that don't match `response_model`.
+- [ ] Add a check that every error response matches the `ProblemDetails` schema.
 
 ## Phase 10: Polish and delivery
 
-- Summaries and descriptions on every route.
-- A README covering setup, run, test commands, and an auth walkthrough for Swagger.
-- A seed script that creates an admin, a provider, two clients, foods, and a sample plan.
-- A CI workflow running lint, unit, integration (with a Postgres service), and conformance tests.
+- [ ] Summaries and descriptions on every route.
+- [ ] A README covering setup, run, test commands, and an auth walkthrough for Swagger.
+- [ ] A seed script that creates an admin, a provider, two clients, foods, and a sample plan.
+- [ ] A CI workflow running lint, unit, integration (with a Postgres service), and conformance tests.
 
 ## Suggested time
 

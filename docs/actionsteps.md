@@ -121,6 +121,8 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 - Add environment settings in `app/config.py`; never hardcode secrets in `main.py`.
 - Configure pytest markers (`unit`, `integration`, `conformance`) and Ruff. Keep database settings optional in memory mode.
 - Start the server with `python -m uvicorn app.main:app --reload`; check `/health` and `/docs`.
+- Utilize ruff to lint for issues: `.\.venv\Scripts\python.exe -m ruff check .` and `.\.venv\Scripts\python.exe -m ruff format --check .` to check for errors and formating problems.
+- Use `ruff check --fix` to fix problems, and `ruff format .` to fix formatting issues in Python
 
 **Exit check:** the app imports, starts, serves its health endpoint, and the test/lint commands run in the selected virtual environment.
 

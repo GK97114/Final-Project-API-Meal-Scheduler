@@ -2,6 +2,12 @@
 
 This version builds the in-memory backend first, so you have a working, testable API before Postgres exists. Each phase produces something you can test.
 
+**Storage architecture**
+- Use SQLAlchemy-mapped classes as the canonical resource models for both backends. The in-memory backend creates and stores these objects without opening a SQLAlchemy session or connecting to PostgreSQL.
+- Keep Pydantic schemas separate; they define and validate the HTTP request and response shapes.
+- The in-memory store is a real development and testing backend, not a temporary bootstrap. Create one store per app instance and share it across the memory-backed services.
+- In-memory services must enforce business rules themselves. Database constraints and SQLAlchemy column defaults do not automatically run just because a mapped object is placed in a Python collection.
+
 ## Phase 0: Design first (before any code)
 
 Put this in `docs/design.md`. It becomes your test plan.
@@ -60,20 +66,25 @@ Put this in `docs/design.md`. It becomes your test plan.
 - [x] Install dependencies, create `.env` with `STORAGE_BACKEND=memory`, and add `SECRET_KEY`, `JWT_ALGORITHM`, and `ACCESS_TOKEN_EXPIRE_MINUTES`.
 - [x] Set up `pytest.ini` with `unit`, `integration`, and `conformance` markers.
 - [x] Set up `ruff` and optionally `mypy`.
-- [x] Don't touch Docker, Postgres, or Alembic yet. Nothing here needs them.
+- [x] Don't start Docker/Postgres connections or Alembic migrations yet. SQLAlchemy-mapped classes can be defined without a database connection.
 
-## Phase 2: Schemas and domain models
+## Phase 2: Schemas and shared mapped models
 
 - [x] Pydantic schemas for each resource, with `Create`, `Update`, and `Response` variants, using `extra="forbid"` as in your library project.
+- [ ] Define `app/models/base.py` with SQLAlchemy's `DeclarativeBase`, then define one mapped model for each resource: `User`, `ProviderClient`, `Food`, `NutritionGoal`, `MealPlan`, `PlannedMeal`, and `PlannedMealItem`.
+- [ ] Use these mapped model classes as the objects held by both the in-memory store and, later, the PostgreSQL backend; do not create a second set of domain classes.
+- [ ] Keep ORM models separate from Pydantic schemas. ORM models describe the shared data objects; Pydantic schemas validate and serialize API data.
 - [x] Enums for `Role`, `MealType`, and `MealStatus`.
 - [x] Validation in the schemas: non-negative macros, positive servings, `end_date >= start_date`.
-- [ ] Plain domain objects for the in-memory store, matching the pattern in `in_memory_store.py`.
 - [ ] Add examples to every schema field now, since they feed the Swagger docs.
 
 ## Phase 3: Service layer (memory first) and unit tests
 
 - [ ] Abstract interfaces for each service: `UserService`, `FoodService`, `GoalService`, `PlanService`, `MealService`.
-- [ ] In-memory implementations with the shared store and `RLock`.
+- [ ] Add `app/database/in_memory_store.py` to hold collections of the mapped model instances and protect mutations with an `RLock`.
+- [ ] Create one `InMemoryStore` per application instance and inject that same store into all memory-backed services so related resources can reference one another. Do not rely on a global/class-level singleton.
+- [ ] Make the store directly constructible in unit tests; create a fresh store per test to avoid state leaking between tests.
+- [ ] Implement memory-backed services against the shared store. Assign IDs and timestamps explicitly where needed, and enforce business rules in service logic because database constraints/defaults do not run in memory mode.
 - [ ] All business rules and ownership checks live here, raising domain exceptions: `MealSlotConflictError`, `PlanOverlapError`, `InvalidTransitionError`, `FutureMealError`, `ClientNotAssignedError`, `DuplicateEmailError`.
 - [ ] Unit tests as you go, covering each rule, each valid and invalid transition, and each permission case at the service level.
 - [ ] Services receive the acting user as a parameter, so authorization can be tested without HTTP.
@@ -105,7 +116,7 @@ Put this in `docs/design.md`. It becomes your test plan.
 | Meal items | `POST/PUT/DELETE /meals/{id}/items` |
 | Stretch | `GET /meal-plans/{id}/summary?date=...` (totals vs. goals, remaining protein) |
 
-Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints from the start. Wire the dependency provider in `dependencies.py` to pick the service based on `STORAGE_BACKEND`.
+Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints from the start. At application startup, select the backend based on `STORAGE_BACKEND`: in memory mode, create one store and share it across the memory services; in database mode, construct the database services. Changing the setting requires restarting the app and does not copy data between backends.
 
 ## Phase 6: Standardized errors
 
@@ -116,6 +127,7 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints fr
 ## Phase 7: Integration and negative tests (memory backend)
 
 - [ ] Fixtures: `anon_client`, `client_user`, `provider_user`, `other_provider_user`, `admin_user`.
+- [ ] Test services directly with fresh in-memory stores, and run API tests through a memory-backed app using the same store-sharing setup as application startup.
 - [ ] A parametrized negative-test table:
 
 | Case | Expected |
@@ -133,13 +145,14 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints fr
 
 - [ ] Assert on the error body shape too, not just the status code.
 
-## Phase 8: Database layer
+## Phase 8: PostgreSQL persistence and migrations
 
-Only start this once the memory-backed API works end to end.
+Only start PostgreSQL integration once the memory-backed API works end to end. Reuse the mapped model classes and `Base.metadata` created in Phase 2; do not define another set of SQLAlchemy models.
 
 - [ ] Docker Compose for Postgres, `scripts/setup_database.sql` (extensions and test database), and Alembic.
-- [ ] SQLAlchemy models, repositories, and `Database*Service` classes behind the same interfaces.
-- [ ] The first migration includes the constraints: `UNIQUE (plan_id, meal_date, meal_type)`, `CHECK` constraints on macros and servings, and foreign keys. Store timestamps as UTC.
+- [ ] Configure the SQLAlchemy engine/session and database URL, then implement repositories and `Database*Service` classes behind the same service interfaces used by memory mode.
+- [ ] Configure Alembic to import the shared `Base.metadata`; generate and review the initial migration.
+- [ ] The migration includes the constraints: `UNIQUE (plan_id, meal_date, meal_type)`, `CHECK` constraints on macros and servings, and foreign keys. Store timestamps as UTC.
 - [ ] Repository integration tests against `app_db_test`.
 - [ ] Parametrize the router tests over both backends, and mark the database param as `integration`.
 - [ ] **Concurrency test (database only):** two simultaneous requests for the same meal slot, and exactly one succeeds.

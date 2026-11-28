@@ -71,9 +71,9 @@ Put this in `docs/design.md`. It becomes your test plan.
 ## Phase 2: Schemas and shared mapped models
 
 - [x] Pydantic schemas for each resource, with `Create`, `Update`, and `Response` variants, using `extra="forbid"` as in your library project.
-- [ ] Define `app/models/base.py` with SQLAlchemy's `DeclarativeBase`, then define one mapped model for each resource: `User`, `ProviderClient`, `Food`, `NutritionGoal`, `MealPlan`, `PlannedMeal`, and `PlannedMealItem`.
-- [ ] Use these mapped model classes as the objects held by both the in-memory store and, later, the PostgreSQL backend; do not create a second set of domain classes.
-- [ ] Keep ORM models separate from Pydantic schemas. ORM models describe the shared data objects; Pydantic schemas validate and serialize API data.
+- [x] Define `app/models/base.py` with SQLAlchemy's `DeclarativeBase`, then define one mapped model for each resource: `User`, `ProviderClient`, `Food`, `NutritionGoal`, `MealPlan`, `PlannedMeal`, and `PlannedMealItem`.
+- [x] Use these mapped model classes as the objects held by both the in-memory store and, later, the PostgreSQL backend; do not create a second set of domain classes.
+- [x] Keep ORM models separate from Pydantic schemas. ORM models describe the shared data objects; Pydantic schemas validate and serialize API data.
 - [x] Enums for `Role`, `MealType`, and `MealStatus`.
 - [x] Validation in the schemas: non-negative macros, positive servings, `end_date >= start_date`.
 - [ ] Add examples to every schema field now, since they feed the Swagger docs.

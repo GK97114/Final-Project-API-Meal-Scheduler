@@ -1,17 +1,43 @@
-"""SQLAlchemy ORM model for provider clients."""
+"""SQLAlchemy ORM model for provider-client assignments."""
 
-from __future__ import annotations
+from datetime import datetime
 
-from sqlalchemy import ForeignKey, Integer, Column, DateTime
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
-class ProviderClient(Base):
-    """Map provider client objects to the database."""
-    __tablename__ = "provider_clients"
 
-    id: int = Column(Integer, primary_key=True, autoincrement=True)
-    provider_id: int = Column(ForeignKey("providers.id"), nullable=False)
-    client_id: int = Column(ForeignKey("clients.id"), nullable=False)
-    created_at: DateTime = Column(DateTime, nullable=False)
-    updated_at: DateTime = Column(DateTime, nullable=False)
+class ProviderClient(Base):
+    """Map provider-client assignments to the database."""
+
+    __tablename__ = "provider_clients"
+    __table_args__ = (
+        CheckConstraint(
+            "provider_id <> client_id",
+            name="ck_provider_clients_distinct_users",
+        ),
+        UniqueConstraint("provider_id", "client_id", name="uq_provider_clients_pair"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    client_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )

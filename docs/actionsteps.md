@@ -134,6 +134,8 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 - Validate important input rules at the schema boundary.
 - Keep API schemas separate from persistence models so either backend can implement the same service contract.
 - Add focused schema tests.
+- Use `mapped[datatype] = mapped_column()` for DB fields
+- Use `CheckConstraint` and `UniqueConstraint` inside models to verify DB behavior at model level and `ForeignKey()` for FK relationships
 
 **Exit check:** invalid input is rejected consistently before it reaches service logic.
 

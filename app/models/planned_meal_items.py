@@ -19,7 +19,7 @@ class PlannedMealItem(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     planned_meal_id: Mapped[int] = mapped_column(
-        ForeignKey("planned_meals.id"),
+        ForeignKey("planned_meals.id", ondelete="CASCADE"),
         nullable=False,
     )
     food_id: Mapped[int] = mapped_column(ForeignKey("foods.id"), nullable=False)

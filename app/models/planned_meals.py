@@ -34,7 +34,8 @@ class PlannedMeal(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     meal_plan_id: Mapped[int] = mapped_column(
-        ForeignKey("meal_plans.id"), nullable=False
+        ForeignKey("meal_plans.id", ondelete="RESTRICT"),
+        nullable=False,
     )
     meal_date: Mapped[date] = mapped_column(Date, nullable=False)
     meal_type: Mapped[MealType] = mapped_column(

@@ -31,7 +31,8 @@ Put this in `docs/design.md`. It becomes your test plan.
 **Business rules**
 - One meal per type per day per plan (breakfast, lunch, dinner, snack).
 - Meal dates must fall inside the plan's date range.
-- A client can't have two overlapping active plans.
+- A client can have at most one active meal plan at a time; creating or updating another plan to active while one is already active returns `409`. Plans are inactive by default.
+- A meal plan cannot be deleted while it contains planned meals. Deleting a planned meal cascades to its planned meal items.
 - Servings must be greater than zero.
 - A meal can't be marked `eaten` if its date is in the future.
 - Items on an `eaten` or `skipped` meal can't be edited.
@@ -85,7 +86,7 @@ Put this in `docs/design.md`. It becomes your test plan.
 - [ ] Create one `InMemoryStore` per application instance and inject that same store into all memory-backed services so related resources can reference one another. Do not rely on a global/class-level singleton.
 - [ ] Make the store directly constructible in unit tests; create a fresh store per test to avoid state leaking between tests.
 - [ ] Implement memory-backed services against the shared store. Assign IDs and timestamps explicitly where needed, and enforce business rules in service logic because database constraints/defaults do not run in memory mode.
-- [ ] All business rules and ownership checks live here, raising domain exceptions: `MealSlotConflictError`, `PlanOverlapError`, `InvalidTransitionError`, `FutureMealError`, `ClientNotAssignedError`, `DuplicateEmailError`.
+- [ ] All business rules and ownership checks live here, raising domain exceptions: `MealSlotConflictError`, `ActiveMealPlanConflictError`, `MealPlanNotEmptyError`, `InvalidTransitionError`, `FutureMealError`, `ClientNotAssignedError`, `DuplicateEmailError`.
 - [ ] Unit tests as you go, covering each rule, each valid and invalid transition, and each permission case at the service level.
 - [ ] Services receive the acting user as a parameter, so authorization can be tested without HTTP.
 
@@ -111,7 +112,7 @@ Put this in `docs/design.md`. It becomes your test plan.
 | Assignments | `POST /providers/{id}/clients` (admin), `GET /providers/{id}/clients` |
 | Foods | CRUD `/foods` with `?q=` search and pagination |
 | Goals | `GET/PUT /clients/{id}/goals` |
-| Plans | `POST /meal-plans`, `GET /meal-plans`, `GET /meal-plans/{id}`, `PUT /meal-plans/{id}`, `DELETE /meal-plans/{id}` |
+| Plans | `POST /meal-plans`, `GET /meal-plans`, `GET /meal-plans/{id}`, `PUT /meal-plans/{id}` (including `is_active`), `DELETE /meal-plans/{id}` |
 | Meals | `POST /meal-plans/{id}/meals`, `PATCH /meals/{id}/eaten`, `PATCH /meals/{id}/skipped` |
 | Meal items | `POST/PUT/DELETE /meals/{id}/items` |
 | Stretch | `GET /meal-plans/{id}/summary?date=...` (totals vs. goals, remaining protein) |
@@ -137,7 +138,7 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints fr
 | Provider accesses an unassigned client's plan | `404` |
 | Client accesses another client's plan | `404` |
 | Duplicate meal slot | `409` |
-| Overlapping plans | `409` |
+| Activating a second plan for one client | `409` |
 | Marking an eaten meal as skipped | `409` |
 | Marking a future meal as eaten | `409` (or `422`, pick one) |
 | Missing field, wrong type, extra field | `422` |
@@ -152,7 +153,7 @@ Only start PostgreSQL integration once the memory-backed API works end to end. R
 - [ ] Docker Compose for Postgres, `scripts/setup_database.sql` (extensions and test database), and Alembic.
 - [ ] Configure the SQLAlchemy engine/session and database URL, then implement repositories and `Database*Service` classes behind the same service interfaces used by memory mode.
 - [ ] Configure Alembic to import the shared `Base.metadata`; generate and review the initial migration.
-- [ ] The migration includes the constraints: `UNIQUE (plan_id, meal_date, meal_type)`, `CHECK` constraints on macros and servings, and foreign keys. Store timestamps as UTC.
+- [ ] The migration includes the constraints: `UNIQUE (meal_plan_id, meal_date, meal_type)`, one-active-plan-per-client partial unique index, `CHECK` constraints on macros and servings, and foreign keys. Plan deletion is restricted while meals depend on it; deleting a meal cascades to its items. Store timestamps as UTC.
 - [ ] Repository integration tests against `app_db_test`.
 - [ ] Parametrize the router tests over both backends, and mark the database param as `integration`.
 - [ ] **Concurrency test (database only):** two simultaneous requests for the same meal slot, and exactly one succeeds.

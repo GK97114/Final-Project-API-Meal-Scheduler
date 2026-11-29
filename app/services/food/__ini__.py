@@ -1,5 +1,7 @@
 """Food service interface and implementation."""
 
-# Import the base, database, and in-memory here
+from .base import FoodService
+from .in_memory import InMemoryFoodService
+# TODO Import the database service here
 
-# Set __all__ to the public interface of the food service
+__all__ = ["FoodService", "InMemoryFoodService"]  # TODO add the database service here when implemented

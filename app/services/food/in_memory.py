@@ -1,7 +1,6 @@
 """In-memory implementation of the food service."""
 
-# Create exceptions for buisness logic errors and import them here
-from app.exceptions import NotFoundError, ConflictError, FoodInUseError
+from app.exceptions import NotFoundError, FoodInUseError
 
 from app.in_memory_store import InMemoryStore
 from app.models.food import Food

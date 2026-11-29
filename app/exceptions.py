@@ -8,3 +8,6 @@ class ConflictError(Exception):
 
 class FoodInUseError(Exception):
     """Raised when a food item is in use and cannot be deleted. (HTTP 409)"""
+
+class DuplicateUserError(Exception):
+    """Raised when attempting to create a user that already exists. (HTTP 409)"""

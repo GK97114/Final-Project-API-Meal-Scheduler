@@ -37,5 +37,25 @@ class MealPlanDateConflictError(ConflictError):
     """Raised when changing plan dates would exclude one of its planned meals."""
 
 
+class MealSlotConflictError(ConflictError):
+    """Raised when a plan already has a meal for the requested date and type."""
+
+
+class MealOutsidePlanError(ConflictError):
+    """Raised when a meal date falls outside its plan's date range."""
+
+
+class InvalidTransitionError(ConflictError):
+    """Raised when a meal status cannot transition from its current state."""
+
+
+class FutureMealError(ConflictError):
+    """Raised when attempting to mark a future meal as eaten."""
+
+
+class MealFinalizedError(ConflictError):
+    """Raised when changing or deleting a meal that is no longer planned."""
+
+
 class ClientNotAssignedError(NotFoundError):
     """Raised when a provider attempts to access an unassigned client's resource."""

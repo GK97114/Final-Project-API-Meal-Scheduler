@@ -77,7 +77,7 @@ Put this in `docs/design.md`. It becomes your test plan.
 - [x] Keep ORM models separate from Pydantic schemas. ORM models describe the shared data objects; Pydantic schemas validate and serialize API data.
 - [x] Enums for `Role`, `MealType`, and `MealStatus`.
 - [x] Validation in the schemas: non-negative macros, positive servings, `end_date >= start_date`.
-- [ ] Add examples to every schema field now, since they feed the Swagger docs.
+- [x] Add examples to every schema field now, since they feed the Swagger docs.
 
 ## Phase 3: Service layer (memory first) and unit tests
 

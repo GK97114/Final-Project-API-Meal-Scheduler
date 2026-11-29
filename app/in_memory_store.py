@@ -11,11 +11,12 @@ from app.models.planned_meals import PlannedMeal
 from app.models.provider_clients import ProviderClient
 from app.models.user import User
 
+
 @dataclass
 class InMemoryStore:
     """Hold each models for one application instance."""
 
-    food: dict[int, Food] = field(default_factory=dict)
+    foods: dict[int, Food] = field(default_factory=dict)
     meal_plans: dict[int, MealPlan] = field(default_factory=dict)
     nutrition_goals: dict[int, NutritionGoal] = field(default_factory=dict)
     planned_meal_items: dict[int, PlannedMealItem] = field(default_factory=dict)

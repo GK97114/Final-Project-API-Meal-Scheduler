@@ -81,12 +81,12 @@ Put this in `docs/design.md`. It becomes your test plan.
 
 ## Phase 3: Service layer (memory first) and unit tests
 
-- [ ] Abstract interfaces for each service: `UserService`, `FoodService`, `GoalService`, `PlanService`, `MealService`.
+- [ ] Abstract interfaces for each service: `UserService`, `FoodService`, `GoalService`, `MealPlanService`, `PlannedMealService`.
 - [x] Add `app/database/in_memory_store.py` to hold collections of the mapped model instances and protect mutations with an `RLock`.
 - [ ] Create one `InMemoryStore` per application instance and inject that same store into all memory-backed services so related resources can reference one another. Do not rely on a global/class-level singleton.
 - [ ] Make the store directly constructible in unit tests; create a fresh store per test to avoid state leaking between tests.
 - [ ] Implement memory-backed services against the shared store. Assign IDs and timestamps explicitly where needed, and enforce business rules in service logic because database constraints/defaults do not run in memory mode.
-- [ ] All business rules and ownership checks live here, raising domain exceptions: `MealSlotConflictError`, `ActiveMealPlanConflictError`, `MealPlanNotEmptyError`, `InvalidTransitionError`, `FutureMealError`, `ClientNotAssignedError`, `DuplicateEmailError`.
+- [ ] All business rules and ownership checks live here, raising domain exceptions such as `FoodInUseError`, `DuplicateUserError`, `UserInUseError`, `MealSlotConflictError`, `ActiveMealPlanConflictError`, `MealPlanNotEmptyError`, `MealPlanDateConflictError`, `InvalidTransitionError`, `FutureMealError`, and `ClientNotAssignedError`.
 - [ ] Unit tests as you go, covering each rule, each valid and invalid transition, and each permission case at the service level.
 - [ ] Services receive the acting user as a parameter, so authorization can be tested without HTTP.
 

@@ -156,10 +156,6 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 - Create `app/dependencies.py` for FastAPI dependicies that expose app services
 - Then create `auth/users.py` to setup enum for what users roles are available, and a way to check the user roles based on the given token
 - `auth/depndencies.py` is the last file to create, makes a FastAPI dependencies for authentication and authoriziation; sets the response rules and roles access requirements
-- Add password hashing and JWT creation/validation.
-- Add `get_current_user` and role-check dependencies.
-- Keep role checks distinct from resource ownership/assignment checks.
-- Test missing, expired, malformed, and invalid tokens, plus forbidden and out-of-scope resources.
 
 **Exit check:** authentication identifies the caller and authorization consistently limits access.
 

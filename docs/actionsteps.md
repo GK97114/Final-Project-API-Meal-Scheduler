@@ -152,6 +152,10 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 
 ## Phase 4: Authentication and authorization
 
+- Create `app/config.py` to set your `BaseSettings` and to create a `lru_cache` to create 1 shared instance of app settings
+- Create `app/dependencies.py` for FastAPI dependicies that expose app services
+- Then create `auth/users.py` to setup enum for what users roles are available, and a way to check the user roles based on the given token
+- `auth/depndencies.py` is the last file to create, makes a FastAPI dependencies for authentication and authoriziation; sets the response rules and roles access requirements
 - Add password hashing and JWT creation/validation.
 - Add `get_current_user` and role-check dependencies.
 - Keep role checks distinct from resource ownership/assignment checks.

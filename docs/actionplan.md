@@ -57,14 +57,15 @@ Put this in `docs/design.md`. It becomes your test plan.
 **Status code policy (decide now and stay consistent):**
 - Wrong role gives `403`.
 - Right role but not your resource (an unassigned client, someone else's plan) gives `404`, so existence isn't leaked.
-- Missing, expired, or invalid token gives `401`.
+- In the test-token authentication mode, a missing or unrecognized token gives `401`. These static tokens do not expire.
 
 **Error catalog:** list every error `type`, status code, and trigger. You'll test against this list later.
 
 ## Phase 1: Project skeleton (memory mode)
 
 - [x] Your folder structure is already in place. Make sure every package has an `__init__.py`.
-- [x] Install dependencies, create `.env` with `STORAGE_BACKEND=memory`, and add `SECRET_KEY`, `JWT_ALGORITHM`, and `ACCESS_TOKEN_EXPIRE_MINUTES`.
+- [x] Install dependencies and configure `.env` with `STORAGE_BACKEND=memory`.
+- [ ] Configure local-only test bearer tokens for the client, provider, and admin roles. JWT signing settings are not needed for this assignment's test-token approach.
 - [x] Set up `pytest.ini` with `unit`, `integration`, and `conformance` markers.
 - [x] Set up `ruff` and optionally `mypy`.
 - [x] Don't start Docker/Postgres connections or Alembic migrations yet. SQLAlchemy-mapped classes can be defined without a database connection.
@@ -92,23 +93,24 @@ Put this in `docs/design.md`. It becomes your test plan.
 
 ## Phase 4: Authentication and authorization
 
-**Authentication (who are you):**
-- [ ] `POST /auth/register` and `POST /auth/token` (OAuth2 password flow, so Swagger's Authorize button works).
-- [ ] Password hashing with argon2.
-- [ ] JWTs with short expiry, containing the user ID and role.
-- [ ] `get_current_user` dependency returning `401` for missing, expired, malformed, or tampered tokens.
-- [ ] Registration should not allow self-assigning `admin` or `provider`. Decide how providers get created (an admin endpoint or a seed script).
+**Scope for this assignment:** demonstrate route protection by role, not production user authentication. Use a small set of static bearer tokens configured locally (for example, one each for client, provider, and admin) and map each accepted token to a corresponding test actor. Keep these values out of source control and use them only for local development and tests. They are not real credentials and must not be used in production.
+
+**Test-token identification (not account login):**
+- [x] Resolve a supplied bearer token to a test actor with an ID and the existing `Role` (`client`, `provider`, or `admin`). The configured IDs must match seeded users before protected routes are exercised.
+- [x] Return `401` for a missing or unrecognized bearer token. Static test tokens have no expiration, refresh, password verification, or registration flow.
+- [x] Use FastAPI's HTTP Bearer security dependency so Swagger can submit a test token through its Authorize button. No OAuth2 password token endpoint is required.
+- [x] Do not add `POST /auth/register`, `POST /auth/token`, password hashing/login, JWT creation/validation, refresh tokens, or account lifecycle as part of this assignment's auth scope. These would be a separate future extension.
 
 **Authorization (what may you do):**
-- [ ] `require_role("provider", "admin")` dependency for role checks.
-- [ ] Relationship checks in services (`provider_can_access_client`).
-- [ ] Unit tests for the auth module: hashing, token creation, expiry, and tampering.
+- [x] Add reusable role dependencies for admin-only, provider-only, and provider-or-admin routes; return `403` when an authenticated test actor lacks the required role.
+- [x] Keep resource ownership and provider/client assignment checks in the service layer; preserve the planned `404` behavior for another user's or an unassigned client's resources.
+- [ ] Test missing and unrecognized tokens (`401`), insufficient roles (`403`), and ownership/assignment denials (`404`). Do not write password/JWT/expiry tests for this test-token approach.
 
 ## Phase 5: Endpoints
 
 | Area | Endpoints |
 | --- | --- |
-| Auth | `POST /auth/register`, `POST /auth/token`, `GET /users/me` |
+| Auth | `GET /users/me` (optional identity/demo route; uses a configured test bearer token, with no registration or token-issuance endpoint) |
 | Assignments | `POST /providers/{id}/clients` (admin), `GET /providers/{id}/clients` |
 | Foods | CRUD `/foods` with `?q=` search and pagination |
 | Goals | `GET/PUT /clients/{id}/goals` |
@@ -133,7 +135,7 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints fr
 
 | Case | Expected |
 | --- | --- |
-| No token, expired token, tampered token | `401` |
+| No token or unrecognized test token | `401` |
 | Client calls a provider-only endpoint | `403` |
 | Provider accesses an unassigned client's plan | `404` |
 | Client accesses another client's plan | `404` |

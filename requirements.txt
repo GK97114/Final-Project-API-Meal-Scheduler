@@ -37,7 +37,6 @@ paho-mqtt==2.1.0
 pathspec==1.1.1
 pluggy==1.7.0
 psycopg==3.3.9
-pwdlib==0.4.2
 pycparser==3.12
 pydantic==2.13.5
 pydantic-settings==2.16.3

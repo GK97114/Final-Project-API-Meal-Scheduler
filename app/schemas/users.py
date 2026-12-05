@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import EmailStr, Field, SecretStr
+from pydantic import EmailStr, Field
 
 from app.models.enums import Role
 from app.schemas.base import SchemaBase
@@ -8,6 +8,7 @@ from app.schemas.base import SchemaBase
 
 class UserCreate(SchemaBase):
     """Validate fields for creating a user."""
+
     email: EmailStr = Field(
         examples=["client@example.com"],
     )
@@ -16,15 +17,11 @@ class UserCreate(SchemaBase):
         max_length=120,
         examples=["Jordan Lee"],
     )
-    password: SecretStr = Field(
-        min_length=8,
-        max_length=128,
-        examples=["example-password-123"],
-    )
 
 
 class UserUpdate(SchemaBase):
     """Validate fields for updating a user."""
+
     email: EmailStr = Field(
         examples=["client@example.com"],
     )
@@ -37,6 +34,7 @@ class UserUpdate(SchemaBase):
 
 class UserResponse(SchemaBase):
     """Describe a user returned by the API."""
+
     id: int = Field(gt=0, examples=[1])
     email: EmailStr = Field(examples=["client@example.com"])
     full_name: str = Field(examples=["Jordan Lee"])

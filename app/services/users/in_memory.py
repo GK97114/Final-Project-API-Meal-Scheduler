@@ -2,8 +2,6 @@
 
 from datetime import UTC, datetime
 
-from pwdlib import PasswordHash
-
 from app.exceptions import DuplicateUserError, NotFoundError, UserInUseError
 from app.in_memory_store import InMemoryStore
 from app.models.enums import Role
@@ -18,7 +16,6 @@ class InMemoryUserService(UserService):
 
     def __init__(self, store: InMemoryStore):
         self.store = store
-        self.password_hash = PasswordHash.recommended()
 
     def list_users(self) -> list[User]:
         with self.store.lock:
@@ -45,9 +42,6 @@ class InMemoryUserService(UserService):
                 id=user_id,
                 email=email,
                 full_name=user_create.full_name,
-                password_hash=self.password_hash.hash(
-                    user_create.password.get_secret_value()
-                ),
                 role=Role.CLIENT,
                 created_at=now,
                 updated_at=now,

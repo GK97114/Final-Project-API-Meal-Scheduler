@@ -1,12 +1,13 @@
 # Action plan: Diet Scheduler (Meal Planner) API
 
-This version builds the in-memory backend first, so you have a working, testable API before Postgres exists. Each phase produces something you can test.
+The project has an in-memory backend and a PostgreSQL backend. Finish and test both service implementations before wiring the routers and starting the API server against either backend. Use Docker/PostgreSQL for database integration tests; defer manual server runs until both backend test paths and conformance checks pass.
 
 **Storage architecture**
 - Use SQLAlchemy-mapped classes as the canonical resource models for both backends. The in-memory backend creates and stores these objects without opening a SQLAlchemy session or connecting to PostgreSQL.
 - Keep Pydantic schemas separate; they define and validate the HTTP request and response shapes.
 - The in-memory store is a real development and testing backend, not a temporary bootstrap. Create one store per app instance and share it across the memory-backed services.
 - In-memory services must enforce business rules themselves. Database constraints and SQLAlchemy column defaults do not automatically run just because a mapped object is placed in a Python collection.
+- Authentication uses local static bearer tokens mapped to seeded test users with persisted roles. Password login, password hashes, JWTs, and token issuance are out of scope.
 
 ## Phase 0: Design first (before any code)
 
@@ -61,14 +62,14 @@ Put this in `docs/design.md`. It becomes your test plan.
 
 **Error catalog:** list every error `type`, status code, and trigger. You'll test against this list later.
 
-## Phase 1: Project skeleton (memory mode)
+## Phase 1: Project skeleton and backend configuration
 
 - [x] Your folder structure is already in place. Make sure every package has an `__init__.py`.
-- [x] Install dependencies and configure `.env` with `STORAGE_BACKEND=memory`.
+- [x] Install dependencies and configure `.env` with `STORAGE_BACKEND=memory` for in-memory runs; configure a separate database URL for PostgreSQL.
 - [ ] Configure local-only test bearer tokens for the client, provider, and admin roles. JWT signing settings are not needed for this assignment's test-token approach.
 - [x] Set up `pytest.ini` with `unit`, `integration`, and `conformance` markers.
 - [x] Set up `ruff` and optionally `mypy`.
-- [x] Don't start Docker/Postgres connections or Alembic migrations yet. SQLAlchemy-mapped classes can be defined without a database connection.
+- [x] SQLAlchemy-mapped classes can be defined without a database connection. Start PostgreSQL for database integration tests in Phase 7; defer running the API server against either backend until Phase 10.
 
 ## Phase 2: Schemas and shared mapped models
 
@@ -79,6 +80,7 @@ Put this in `docs/design.md`. It becomes your test plan.
 - [x] Enums for `Role`, `MealType`, and `MealStatus`.
 - [x] Validation in the schemas: non-negative macros, positive servings, `end_date >= start_date`.
 - [x] Add examples to every schema field now, since they feed the Swagger docs.
+- [x] Keep user records limited to email, name, and role for this assignment; do not model or collect passwords when authentication is static test tokens only.
 
 ## Phase 3: Service layer (memory first) and unit tests
 
@@ -93,20 +95,22 @@ Put this in `docs/design.md`. It becomes your test plan.
 
 ## Phase 4: Authentication and authorization
 
-**Scope for this assignment:** demonstrate route protection by role, not production user authentication. Use a small set of static bearer tokens configured locally (for example, one each for client, provider, and admin) and map each accepted token to a corresponding test actor. Keep these values out of source control and use them only for local development and tests. They are not real credentials and must not be used in production.
+**Scope for this assignment:** demonstrate route protection by role, not production user authentication. Use a small set of static bearer tokens configured locally (one each for client, provider, and admin) and map each accepted token to a corresponding seeded test user. Keep these values out of source control and use them only for local development and tests. They are not real credentials and must not be used in production.
 
 **Test-token identification (not account login):**
-- [x] Resolve a supplied bearer token to a test actor with an ID and the existing `Role` (`client`, `provider`, or `admin`). The configured IDs must match seeded users before protected routes are exercised.
-- [x] Return `401` for a missing or unrecognized bearer token. Static test tokens have no expiration, refresh, password verification, or registration flow.
+- [ ] Resolve a supplied bearer token to a seeded test user with an ID and the existing `Role` (`client`, `provider`, or `admin`).
+- [ ] Return `401` for a missing or unrecognized bearer token or a token mapped to a missing user. Static test tokens have no expiration, refresh, password verification, or registration flow.
 - [x] Use FastAPI's HTTP Bearer security dependency so Swagger can submit a test token through its Authorize button. No OAuth2 password token endpoint is required.
-- [x] Do not add `POST /auth/register`, `POST /auth/token`, password hashing/login, JWT creation/validation, refresh tokens, or account lifecycle as part of this assignment's auth scope. These would be a separate future extension.
+- [x] Do not add `POST /auth/register`, `POST /auth/token`, password fields/hashing/login, JWT creation/validation, refresh tokens, or account lifecycle as part of this assignment's auth scope. These would be a separate future extension.
 
 **Authorization (what may you do):**
 - [x] Add reusable role dependencies for admin-only, provider-only, and provider-or-admin routes; return `403` when an authenticated test actor lacks the required role.
 - [x] Keep resource ownership and provider/client assignment checks in the service layer; preserve the planned `404` behavior for another user's or an unassigned client's resources.
 - [ ] Test missing and unrecognized tokens (`401`), insufficient roles (`403`), and ownership/assignment denials (`404`). Do not write password/JWT/expiry tests for this test-token approach.
 
-## Phase 5: Endpoints
+## Phase 5: Endpoint contracts (implement after database services)
+
+The endpoint list is the target API contract. Finish repositories and both service backends before completing router handlers, so handlers use stable service interfaces and enforce the same business rules regardless of storage backend.
 
 | Area | Endpoints |
 | --- | --- |
@@ -119,7 +123,7 @@ Put this in `docs/design.md`. It becomes your test plan.
 | Meal items | `POST/PUT/DELETE /meals/{id}/items` |
 | Stretch | `GET /meal-plans/{id}/summary?date=...` (totals vs. goals, remaining protein) |
 
-Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints from the start. At application startup, select the backend based on `STORAGE_BACKEND`: in memory mode, create one store and share it across the memory services; in database mode, construct the database services. Changing the setting requires restarting the app and does not copy data between backends.
+Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints. Router and application startup wiring is deferred until Phase 8. At startup, select the backend based on `STORAGE_BACKEND`: in memory mode, create one store and share it across memory services; in database mode, create the database infrastructure and database services. Changing the setting requires restarting the app and does not copy data between backends.
 
 ## Phase 6: Standardized errors
 
@@ -127,15 +131,29 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints fr
 - [ ] Exception handlers for each domain exception, plus overrides for `RequestValidationError` (422) and `HTTPException`.
 - [ ] Reference the error schema in every route's `responses={...}` so the OpenAPI spec is truthful, including `401`, `403`, `404`, `409`, and `422`.
 
-## Phase 7: Integration and negative tests (memory backend)
+## Phase 7: Repositories, database services, and tests
 
+- [x] Configure the SQLAlchemy engine/session factory and database URL; create one session factory per application instance.
+- [x] Add repositories around the shared mapped models. Repositories perform queries and flushes; database services own transaction boundaries and translate persistence errors to domain exceptions.
+- [ ] Complete `DatabaseUserService`, `DatabaseFoodService`, `DatabaseGoalService`, `DatabaseMealPlanService`, and `DatabasePlannedMealService` behind the existing service interfaces. Add a provider-client service interface and implementations if assignment routes require it.
+- [ ] Unit-test database service behavior and error translation. Use repository fakes/mocks only for service unit tests; do not treat them as database integration coverage.
+- [ ] Use Docker Compose and `scripts/setup_database.sql` to provide a dedicated `app_db_test` database with required extensions.
+- [ ] Configure Alembic to import the shared `Base.metadata`; generate and review the initial migration. Do not rely on `Base.metadata.create_all()` as a replacement for migrations.
+- [ ] Run repository and database-service integration tests against `app_db_test`, covering constraints, foreign keys, rollback behavior, and transactions.
+- [ ] **Concurrency test (database only):** two simultaneous requests for the same meal slot, and exactly one succeeds.
+
+## Phase 8: Router completion and API tests
+
+- [ ] Update static-token dependencies to resolve seeded test users and their canonical `Role`; missing/unknown tokens or missing seeded actors return `401`.
+- [ ] Complete router handlers only after both service backends implement the same interfaces. Pass the authenticated user to services that enforce ownership and provider assignment.
+- [ ] Wire routers and backend-specific services in the FastAPI lifespan. Keep one shared in-memory store per app instance and one database session factory per database app instance.
+- [ ] Add API tests using `TestClient` and isolated app instances for both backends. These run in-process and do not require a separately launched API server.
 - [ ] Fixtures: `anon_client`, `client_user`, `provider_user`, `other_provider_user`, `admin_user`.
-- [ ] Test services directly with fresh in-memory stores, and run API tests through a memory-backed app using the same store-sharing setup as application startup.
-- [ ] A parametrized negative-test table:
+- [ ] Parametrize negative API cases:
 
 | Case | Expected |
 | --- | --- |
-| No token or unrecognized test token | `401` |
+| No token, unrecognized token, or token mapped to missing user | `401` |
 | Client calls a provider-only endpoint | `403` |
 | Provider accesses an unassigned client's plan | `404` |
 | Client accesses another client's plan | `404` |
@@ -148,25 +166,19 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints fr
 
 - [ ] Assert on the error body shape too, not just the status code.
 
-## Phase 8: PostgreSQL persistence and migrations
-
-Only start PostgreSQL integration once the memory-backed API works end to end. Reuse the mapped model classes and `Base.metadata` created in Phase 2; do not define another set of SQLAlchemy models.
-
-- [ ] Docker Compose for Postgres, `scripts/setup_database.sql` (extensions and test database), and Alembic.
-- [ ] Configure the SQLAlchemy engine/session and database URL, then implement repositories and `Database*Service` classes behind the same service interfaces used by memory mode.
-- [ ] Configure Alembic to import the shared `Base.metadata`; generate and review the initial migration.
-- [ ] The migration includes the constraints: `UNIQUE (meal_plan_id, meal_date, meal_type)`, one-active-plan-per-client partial unique index, `CHECK` constraints on macros and servings, and foreign keys. Plan deletion is restricted while meals depend on it; deleting a meal cascades to its items. Store timestamps as UTC.
-- [ ] Repository integration tests against `app_db_test`.
-- [ ] Parametrize the router tests over both backends, and mark the database param as `integration`.
-- [ ] **Concurrency test (database only):** two simultaneous requests for the same meal slot, and exactly one succeeds.
-
 ## Phase 9: Conformance tests
 
-- [ ] Run Schemathesis against `/openapi.json` with an auth header, first on memory, then on the database.
+- [ ] Run Schemathesis against `/openapi.json` with an auth header for both backend configurations. Use an in-process ASGI/TestClient setup where possible; defer standalone server runs to Phase 10.
 - [ ] Fix every mismatch between spec and behavior. Typical findings are undocumented status codes and responses that don't match `response_model`.
 - [ ] Add a check that every error response matches the `ProblemDetails` schema.
 
-## Phase 10: Polish and delivery
+## Phase 10: Run the API against both backends
+
+- [ ] After repository, database-service, API, and conformance tests pass, start the API with `STORAGE_BACKEND=memory` and verify the Swagger workflow.
+- [ ] Start Docker PostgreSQL, apply Alembic migrations, then run the API with `STORAGE_BACKEND=database` and verify the same routes and role restrictions.
+- [ ] Confirm switching backends requires restart and does not copy data between them.
+
+## Phase 11: Polish and delivery
 
 - [ ] Summaries and descriptions on every route.
 - [ ] A README covering setup, run, test commands, and an auth walkthrough for Swagger.
@@ -180,12 +192,10 @@ Only start PostgreSQL integration once the memory-backed API works end to end. R
 | 0 Design | 2-3 hrs |
 | 1-2 Skeleton, schemas | 3-4 hrs |
 | 3 Services and unit tests | 7-9 hrs |
-| 4 Auth | 4-5 hrs |
-| 5-6 Endpoints and errors | 6-8 hrs |
-| 7 Integration and negative tests | 4-5 hrs |
-| 8 Database layer | 6-8 hrs |
-| 9-10 Conformance and polish | 4-6 hrs |
+| 4 Auth | 2-3 hrs |
+| 5-6 Endpoint contracts and errors | 3-4 hrs |
+| 7 Repositories, database services, and tests | 8-12 hrs |
+| 8 Router completion and API tests | 5-7 hrs |
+| 9-11 Conformance, server verification, and polish | 5-7 hrs |
 
-That's roughly 35-48 hours. If time is short, cut the stretch summary endpoint first, then the database-backed concurrency test. Keep the two-role permission matrix, the negative tests, and the error standardization, since those best demonstrate your four target skills.
-
-Want me to draft the full `design.md` next (permission matrix, state machine, and error catalog filled in)?
+That's roughly 33-45 hours. If time is short, cut the stretch summary endpoint first, then the database-backed concurrency test. Keep the role permission matrix, negative tests, and error standardization, since those best demonstrate your target skills.

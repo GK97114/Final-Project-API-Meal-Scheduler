@@ -32,12 +32,11 @@ def create_client(store: InMemoryStore):
         UserCreate(
             email="client@example.com",
             full_name="A Client",
-            password="example-password",
         )
     )
 
 
-def test_user_service_hashes_password_and_rejects_case_insensitive_duplicate(
+def test_user_service_creates_client_and_rejects_case_insensitive_duplicate(
     store: InMemoryStore,
 ) -> None:
     service = InMemoryUserService(store)
@@ -45,18 +44,16 @@ def test_user_service_hashes_password_and_rejects_case_insensitive_duplicate(
         UserCreate(
             email="client@example.com",
             full_name="A Client",
-            password="example-password",
         )
     )
 
-    assert user.password_hash != "example-password"
+    assert user.role.value == "client"
 
     with pytest.raises(DuplicateUserError):
         service.create_user(
             UserCreate(
                 email="CLIENT@example.com",
                 full_name="Another Client",
-                password="another-password",
             )
         )
 

@@ -9,9 +9,11 @@ from app.exceptions import (
     NotFoundError,
     UserInUseError,
 )
+from app.models.enums import Role
 from app.models.user import User
 from app.repositories.users import UserRepository
 from app.schemas.users import UserCreate, UserUpdate
+
 from .base import UserService
 
 
@@ -25,6 +27,7 @@ def _ensure_unique(
     existing_user = users.get_by_email(email)
     if existing_user is not None and existing_user.id != exclude_user_id:
         raise DuplicateUserError(f"User with email {email} already exists")
+
 
 class DatabaseUserService(UserService):
     """Relational database implementation of the UserService."""
@@ -48,7 +51,11 @@ class DatabaseUserService(UserService):
             with self._session_factory.begin() as session:
                 users = UserRepository(session)
                 _ensure_unique(users, user_create.email)
-                user = User(**user_create.model_dump())
+                user = User(
+                    email=str(user_create.email),
+                    full_name=user_create.full_name,
+                    role=Role.CLIENT,
+                )
                 users.add(user)
                 return user
         except IntegrityError:
@@ -77,4 +84,6 @@ class DatabaseUserService(UserService):
                     raise NotFoundError(f"User with ID {user_id} was not found.")
                 users.delete(user)
         except IntegrityError:
-            raise UserInUseError(f"User with ID {user_id} is in use and cannot be deleted") from None
+            raise UserInUseError(
+                f"User with ID {user_id} is in use and cannot be deleted"
+            ) from None

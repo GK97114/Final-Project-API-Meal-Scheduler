@@ -38,7 +38,6 @@ def add_user(store: InMemoryStore, user_id: int, role: Role) -> User:
         id=user_id,
         email=f"{role.value}{user_id}@example.com",
         full_name=f"Test {role.value}",
-        password_hash="test-hash",
         role=role,
         created_at=now,
         updated_at=now,

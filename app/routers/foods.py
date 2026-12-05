@@ -4,11 +4,16 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.auth.dependencies import AUTHENTICATED_RESPONSE, PROVIDER_RESPONSE, CurrentUser
-from app.auth.users import AuthenticatedUser, UserRole
+from app.auth.dependencies import (
+    AUTHENTICATED_RESPONSE,
+    PROVIDER_RESPONSE,
+    CurrentActor,
+)
 from app.dependencies import get_food_service
 from app.exceptions import FoodInUseError, NotFoundError
+from app.models.enums import Role
 from app.models.food import Food
+from app.models.user import User
 from app.routers.http_errors import food_in_use, food_not_found
 from app.schemas.errors import ErrorResponse
 from app.schemas.food import FoodCreate, FoodResponse, FoodUpdate
@@ -20,10 +25,10 @@ FoodServiceDep = Annotated[FoodService, Depends(get_food_service)]
 
 
 def require_provider_or_admin_user(
-    current_user: CurrentUser,
-) -> AuthenticatedUser:
+    current_user: CurrentActor,
+) -> User:
     """Allow providers and admins to manage the shared food catalog."""
-    if current_user.role not in (UserRole.PROVIDER, UserRole.ADMIN):
+    if current_user.role not in (Role.PROVIDER, Role.ADMIN):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions for this endpoint.",
@@ -31,9 +36,7 @@ def require_provider_or_admin_user(
     return current_user
 
 
-ProviderOrAdminUser = Annotated[
-    AuthenticatedUser, Depends(require_provider_or_admin_user)
-]
+ProviderOrAdminUser = Annotated[User, Depends(require_provider_or_admin_user)]
 
 
 @router.get(
@@ -43,7 +46,7 @@ ProviderOrAdminUser = Annotated[
     description="Return foods in the shared catalog.",
     responses=AUTHENTICATED_RESPONSE,
 )
-def list_foods(service: FoodServiceDep, _current_user: CurrentUser) -> list[Food]:
+def list_foods(service: FoodServiceDep, _current_user: CurrentActor) -> list[Food]:
     """Return all foods from the service layer."""
     return service.list_foods()
 
@@ -58,7 +61,9 @@ def list_foods(service: FoodServiceDep, _current_user: CurrentUser) -> list[Food
         404: {"model": ErrorResponse, "description": "Food not found."},
     },
 )
-def get_food(food_id: int, service: FoodServiceDep, _current_user: CurrentUser) -> Food:
+def get_food(
+    food_id: int, service: FoodServiceDep, _current_user: CurrentActor
+) -> Food:
     """Return a food by its ID."""
     try:
         return service.get_food(food_id)

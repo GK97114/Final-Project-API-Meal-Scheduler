@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from app.exceptions import (
     ActiveMealPlanConflictError,
+    ForbiddenError,
     MealPlanDateConflictError,
     MealPlanNotEmptyError,
     NotFoundError,
@@ -11,7 +12,9 @@ from app.exceptions import (
 from app.in_memory_store import InMemoryStore
 from app.models.enums import Role
 from app.models.meal_plans import MealPlan
+from app.models.user import User
 from app.schemas.meal_plans import MealPlanCreate, MealPlanUpdate
+from app.services.access import require_client_manage_access, require_client_read_access
 
 from .base import MealPlanService
 
@@ -22,19 +25,48 @@ class InMemoryMealPlanService(MealPlanService):
     def __init__(self, store: InMemoryStore):
         self.store = store
 
-    def list_meal_plans(self) -> list[MealPlan]:
+    def list_meal_plans(self, actor: User) -> list[MealPlan]:
         with self.store.lock:
-            return list(self.store.meal_plans.values())
+            if actor.role is Role.ADMIN:
+                return list(self.store.meal_plans.values())
+            if actor.role is Role.CLIENT:
+                return [
+                    plan
+                    for plan in self.store.meal_plans.values()
+                    if plan.client_id == actor.id
+                ]
+            if actor.role is Role.PROVIDER:
+                client_ids = {
+                    assignment.client_id
+                    for assignment in self.store.provider_clients.values()
+                    if assignment.provider_id == actor.id
+                }
+                return [
+                    plan
+                    for plan in self.store.meal_plans.values()
+                    if plan.client_id in client_ids
+                ]
+            raise ForbiddenError("You do not have permission to access meal plans")
 
-    def get_meal_plan(self, meal_plan_id: int) -> MealPlan:
+    def get_meal_plan(self, meal_plan_id: int, actor: User) -> MealPlan:
         with self.store.lock:
             meal_plan = self.store.meal_plans.get(meal_plan_id)
             if not meal_plan:
                 raise NotFoundError(f"Meal plan with ID {meal_plan_id} not found")
+            require_client_read_access(self.store, actor, meal_plan.client_id)
             return meal_plan
 
-    def create_meal_plan(self, meal_plan_create: MealPlanCreate) -> MealPlan:
+    def create_meal_plan(
+        self,
+        meal_plan_create: MealPlanCreate,
+        actor: User,
+    ) -> MealPlan:
         with self.store.lock:
+            require_client_manage_access(
+                self.store,
+                actor,
+                meal_plan_create.client_id,
+            )
             client = self.store.users.get(meal_plan_create.client_id)
             if client is None or client.role is not Role.CLIENT:
                 raise NotFoundError(
@@ -59,12 +91,16 @@ class InMemoryMealPlanService(MealPlanService):
             return meal_plan
 
     def update_meal_plan(
-        self, meal_plan_id: int, meal_plan_update: MealPlanUpdate
+        self,
+        meal_plan_id: int,
+        meal_plan_update: MealPlanUpdate,
+        actor: User,
     ) -> MealPlan:
         with self.store.lock:
             meal_plan = self.store.meal_plans.get(meal_plan_id)
             if meal_plan is None:
                 raise NotFoundError(f"Meal plan with ID {meal_plan_id} not found")
+            require_client_manage_access(self.store, actor, meal_plan.client_id)
             self._ensure_no_other_active_plan(
                 meal_plan.client_id,
                 is_active=meal_plan_update.is_active,
@@ -90,10 +126,12 @@ class InMemoryMealPlanService(MealPlanService):
             meal_plan.updated_at = datetime.now(UTC)
             return meal_plan
 
-    def delete_meal_plan(self, meal_plan_id: int) -> None:
+    def delete_meal_plan(self, meal_plan_id: int, actor: User) -> None:
         with self.store.lock:
-            if meal_plan_id not in self.store.meal_plans:
+            meal_plan = self.store.meal_plans.get(meal_plan_id)
+            if meal_plan is None:
                 raise NotFoundError(f"Meal plan with ID {meal_plan_id} not found")
+            require_client_manage_access(self.store, actor, meal_plan.client_id)
             if any(
                 meal.meal_plan_id == meal_plan_id
                 for meal in self.store.planned_meals.values()

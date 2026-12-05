@@ -48,3 +48,24 @@ def meal_plan_conflict():
         status_code=status.HTTP_409_CONFLICT,
         detail="Meal plan change conflicts with existing plans or scheduled meals.",
     )
+
+
+def resource_not_found():
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="The requested resource was not found.",
+    )
+
+
+def resource_forbidden():
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Insufficient permissions for this endpoint.",
+    )
+
+
+def resource_conflict():
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail="The request conflicts with the current resource state.",
+    )

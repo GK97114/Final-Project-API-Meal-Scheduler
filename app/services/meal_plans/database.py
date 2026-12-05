@@ -1,6 +1,3 @@
-"""Database implementation of the meal service."""
-
-# TODO implement the database-backed meal service here
 """Relational database implementation of meal-plan operations."""
 
 from sqlalchemy.exc import IntegrityError
@@ -8,16 +5,23 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.exceptions import (
     ActiveMealPlanConflictError,
+    ForbiddenError,
     MealPlanDateConflictError,
     MealPlanNotEmptyError,
     NotFoundError,
 )
 from app.models.enums import Role
 from app.models.meal_plans import MealPlan
+from app.models.user import User
 from app.repositories.meal_plans import MealPlanRepository
 from app.repositories.meals import PlannedMealRepository
+from app.repositories.provider_clients import ProviderClientRepository
 from app.repositories.users import UserRepository
 from app.schemas.meal_plans import MealPlanCreate, MealPlanUpdate
+from app.services.access import (
+    require_client_manage_access_database,
+    require_client_read_access_database,
+)
 
 from .base import MealPlanService
 
@@ -28,20 +32,44 @@ class DatabaseMealPlanService(MealPlanService):
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
-    def list_meal_plans(self) -> list[MealPlan]:
+    def list_meal_plans(self, actor: User) -> list[MealPlan]:
         with self._session_factory() as session:
-            return MealPlanRepository(session).list_all()
+            plans = MealPlanRepository(session)
+            if actor.role is Role.ADMIN:
+                return plans.list_all()
+            if actor.role is Role.CLIENT:
+                return plans.list_by_client_id(actor.id)
+            if actor.role is Role.PROVIDER:
+                assignments = ProviderClientRepository(session).list_by_provider_id(
+                    actor.id
+                )
+                return [
+                    plan
+                    for assignment in assignments
+                    for plan in plans.list_by_client_id(assignment.client_id)
+                ]
+            raise ForbiddenError("You do not have permission to access meal plans")
 
-    def get_meal_plan(self, meal_plan_id: int) -> MealPlan:
+    def get_meal_plan(self, meal_plan_id: int, actor: User) -> MealPlan:
         with self._session_factory() as session:
             meal_plan = MealPlanRepository(session).get_by_id(meal_plan_id)
             if meal_plan is None:
                 raise NotFoundError(f"Meal plan with ID {meal_plan_id} not found")
+            require_client_read_access_database(session, actor, meal_plan.client_id)
             return meal_plan
 
-    def create_meal_plan(self, meal_plan_create: MealPlanCreate) -> MealPlan:
+    def create_meal_plan(
+        self,
+        meal_plan_create: MealPlanCreate,
+        actor: User,
+    ) -> MealPlan:
         try:
             with self._session_factory.begin() as session:
+                require_client_manage_access_database(
+                    session,
+                    actor,
+                    meal_plan_create.client_id,
+                )
                 users = UserRepository(session)
                 client = users.get_by_id(meal_plan_create.client_id)
                 if client is None or client.role is not Role.CLIENT:
@@ -71,6 +99,7 @@ class DatabaseMealPlanService(MealPlanService):
         self,
         meal_plan_id: int,
         meal_plan_update: MealPlanUpdate,
+        actor: User,
     ) -> MealPlan:
         try:
             with self._session_factory.begin() as session:
@@ -78,6 +107,11 @@ class DatabaseMealPlanService(MealPlanService):
                 meal_plan = plans.get_by_id(meal_plan_id)
                 if meal_plan is None:
                     raise NotFoundError(f"Meal plan with ID {meal_plan_id} not found")
+                require_client_manage_access_database(
+                    session,
+                    actor,
+                    meal_plan.client_id,
+                )
 
                 self._ensure_no_other_active_plan(
                     plans,
@@ -108,13 +142,18 @@ class DatabaseMealPlanService(MealPlanService):
                 "Unable to update the meal plan because the client already has an active plan"
             ) from None
 
-    def delete_meal_plan(self, meal_plan_id: int) -> None:
+    def delete_meal_plan(self, meal_plan_id: int, actor: User) -> None:
         try:
             with self._session_factory.begin() as session:
                 plans = MealPlanRepository(session)
                 meal_plan = plans.get_by_id(meal_plan_id)
                 if meal_plan is None:
                     raise NotFoundError(f"Meal plan with ID {meal_plan_id} not found")
+                require_client_manage_access_database(
+                    session,
+                    actor,
+                    meal_plan.client_id,
+                )
                 if PlannedMealRepository(session).exists_by_meal_plan_id(meal_plan_id):
                     raise MealPlanNotEmptyError(
                         f"Meal plan with ID {meal_plan_id} still contains planned meals"

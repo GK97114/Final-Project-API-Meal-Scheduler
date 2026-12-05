@@ -98,7 +98,7 @@ Put this in `docs/design.md`. It becomes your test plan.
 **Scope for this assignment:** demonstrate route protection by role, not production user authentication. Use a small set of static bearer tokens configured locally (one each for client, provider, and admin) and map each accepted token to a corresponding seeded test user. Keep these values out of source control and use them only for local development and tests. They are not real credentials and must not be used in production.
 
 **Test-token identification (not account login):**
-- [ ] Resolve a supplied bearer token to a seeded test user with an ID and the existing `Role` (`client`, `provider`, or `admin`).
+- [x] Resolve a supplied bearer token to a configured seeded test user ID and the existing `Role` (`client`, `provider`, or `admin`).
 - [ ] Return `401` for a missing or unrecognized bearer token or a token mapped to a missing user. Static test tokens have no expiration, refresh, password verification, or registration flow.
 - [x] Use FastAPI's HTTP Bearer security dependency so Swagger can submit a test token through its Authorize button. No OAuth2 password token endpoint is required.
 - [x] Do not add `POST /auth/register`, `POST /auth/token`, password fields/hashing/login, JWT creation/validation, refresh tokens, or account lifecycle as part of this assignment's auth scope. These would be a separate future extension.
@@ -135,7 +135,7 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints. R
 
 - [x] Configure the SQLAlchemy engine/session factory and database URL; create one session factory per application instance.
 - [x] Add repositories around the shared mapped models. Repositories perform queries and flushes; database services own transaction boundaries and translate persistence errors to domain exceptions.
-- [ ] Complete `DatabaseUserService`, `DatabaseFoodService`, `DatabaseGoalService`, `DatabaseMealPlanService`, and `DatabasePlannedMealService` behind the existing service interfaces. Add a provider-client service interface and implementations if assignment routes require it.
+- [x] Complete `DatabaseUserService`, `DatabaseFoodService`, `DatabaseGoalService`, `DatabaseMealPlanService`, and `DatabasePlannedMealService` behind the existing service interfaces. Add a provider-client service interface and implementations if assignment routes require it.
 - [ ] Unit-test database service behavior and error translation. Use repository fakes/mocks only for service unit tests; do not treat them as database integration coverage.
 - [ ] Use Docker Compose and `scripts/setup_database.sql` to provide a dedicated `app_db_test` database with required extensions.
 - [ ] Configure Alembic to import the shared `Base.metadata`; generate and review the initial migration. Do not rely on `Base.metadata.create_all()` as a replacement for migrations.
@@ -144,9 +144,9 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints. R
 
 ## Phase 8: Router completion and API tests
 
-- [ ] Update static-token dependencies to resolve seeded test users and their canonical `Role`; missing/unknown tokens or missing seeded actors return `401`.
-- [ ] Complete router handlers only after both service backends implement the same interfaces. Pass the authenticated user to services that enforce ownership and provider assignment.
-- [ ] Wire routers and backend-specific services in the FastAPI lifespan. Keep one shared in-memory store per app instance and one database session factory per database app instance.
+- [x] Update static-token dependencies to resolve configured seeded test users and their canonical `Role`; missing/unknown tokens or missing seeded actors return `401`.
+- [x] Complete service-backed router handlers for users, foods, goals, plans, meals/items, and provider-client assignments. Pass the persisted authenticated user to services that enforce ownership and provider assignment.
+- [x] Wire routers and backend-specific services in the FastAPI lifespan. Keep one shared in-memory store per app instance and one database session factory per database app instance.
 - [ ] Add API tests using `TestClient` and isolated app instances for both backends. These run in-process and do not require a separately launched API server.
 - [ ] Fixtures: `anon_client`, `client_user`, `provider_user`, `other_provider_user`, `admin_user`.
 - [ ] Parametrize negative API cases:

@@ -2,13 +2,14 @@
 
 from fastapi import Request
 
+from app.config import Settings
 from app.services.food import FoodService
 from app.services.goals import GoalService
 from app.services.meal_plans import MealPlanService
 from app.services.meals import PlannedMealService
+from app.services.provider_clients import ProviderClientService
 from app.services.users import UserService
 
-from app.config import Settings
 
 def get_settings(request: Request) -> Settings:
     """Return the application settings from the request context."""
@@ -33,6 +34,11 @@ def get_meal_plan_service(request: Request) -> MealPlanService:
 def get_planned_meal_service(request: Request) -> PlannedMealService:
     """Return the planned meal service from the request context."""
     return request.app.state.planned_meal_service
+
+
+def get_provider_client_service(request: Request) -> ProviderClientService:
+    """Return the provider-client service from the request context."""
+    return request.app.state.provider_client_service
 
 
 def get_user_service(request: Request) -> UserService:

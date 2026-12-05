@@ -8,10 +8,11 @@ from app.auth.dependencies import (
     ADMIN_RESPONSE,
     AUTHENTICATED_RESPONSE,
     AdminUser,
-    CurrentUser,
+    CurrentActor,
 )
 from app.dependencies import get_user_service
 from app.exceptions import ConflictError, NotFoundError, UserInUseError
+from app.models.enums import Role
 from app.models.user import User
 from app.routers.http_errors import duplicate_user, user_in_use, user_not_found
 from app.schemas.errors import ErrorResponse
@@ -26,12 +27,12 @@ UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 @router.get(
     "",
     response_model=list[UserResponse],
-    summary="Get all users that are managed by providers.",
-    description="Return every user using the meal scheduler application.",
-    responses=AUTHENTICATED_RESPONSE,
+    summary="List users",
+    description="Return every user to an administrator.",
+    responses=ADMIN_RESPONSE,
 )
-def list_userse(service: UserServiceDep, _current_user: CurrentUser) -> list[User]:
-    """Return every user from the service layer."""
+def list_users(service: UserServiceDep, _admin_user: AdminUser) -> list[User]:
+    """Return every user to an administrator."""
     return service.list_users()
 
 
@@ -45,8 +46,10 @@ def list_userse(service: UserServiceDep, _current_user: CurrentUser) -> list[Use
         404: {"model": ErrorResponse, "description": "User not found."},
     },
 )
-def get_user(user_id: int, service: UserServiceDep, _current_user: CurrentUser) -> User:
-    """Return the user identified by the path parameter."""
+def get_user(user_id: int, service: UserServiceDep, actor: CurrentActor) -> User:
+    """Return a user's own record or any record to an administrator."""
+    if actor.role is not Role.ADMIN and actor.id != user_id:
+        raise user_not_found()
     try:
         return service.get_user(user_id)
     except NotFoundError:

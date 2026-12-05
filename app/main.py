@@ -2,15 +2,20 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import models  # noqa: F401  # Register mapped classes with Base.metadata.
+from app import models  # noqa: F401  # Register mapped classes.
 from app.config import Settings, StorageBackend
 from app.database.session import create_database
 from app.in_memory_store import InMemoryStore
 from app.models.base import Base
+from app.routers import foods, goals, meal_plans, meals, provider_clients, users
 from app.services.food import DatabaseFoodService, InMemoryFoodService
 from app.services.goals import DatabaseGoalService, InMemoryGoalService
 from app.services.meal_plans import DatabaseMealPlanService, InMemoryMealPlanService
 from app.services.meals import DatabasePlannedMealService, InMemoryPlannedMealService
+from app.services.provider_clients import (
+    DatabaseProviderClientService,
+    InMemoryProviderClientService,
+)
 from app.services.users import DatabaseUserService, InMemoryUserService
 
 tags_metadata = [
@@ -20,6 +25,7 @@ tags_metadata = [
     {"name": "Meal Plans", "description": "Operations related to meal plans."},
     {"name": "Meals", "description": "Operations related to meals."},
     {"name": "Goals", "description": "Operations related to goals."},
+    {"name": "Provider Clients", "description": "Provider-client assignments."},
 ]
 
 
@@ -37,6 +43,7 @@ async def lifespan(application: FastAPI):
         application.state.planned_meal_service = InMemoryPlannedMealService(store)
         application.state.meal_plan_service = InMemoryMealPlanService(store)
         application.state.goal_service = InMemoryGoalService(store)
+        application.state.provider_client_service = InMemoryProviderClientService(store)
     elif settings.storage_backend is StorageBackend.DATABASE:
         database = create_database(settings)
         Base.metadata.create_all(bind=database.engine)
@@ -49,6 +56,9 @@ async def lifespan(application: FastAPI):
             database.session_factory
         )
         application.state.goal_service = DatabaseGoalService(database.session_factory)
+        application.state.provider_client_service = DatabaseProviderClientService(
+            database.session_factory
+        )
 
     yield
 
@@ -63,7 +73,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Include routers here once they are built
+for router in (
+    users.router,
+    foods.router,
+    goals.router,
+    meal_plans.router,
+    meals.router,
+    provider_clients.router,
+):
+    app.include_router(router)
 
 
 @app.get("/health", tags=["Health"])

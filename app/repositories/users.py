@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
+from app.schemas.users import UserUpdate
 
 
 class UserRepository:
@@ -29,6 +30,13 @@ class UserRepository:
     def add(self, user: User) -> User:
         """Stage a new user and flush to populate generated fields."""
         self.session.add(user)
+        self.session.flush()
+        return user
+
+    def replace(self, user: User, user_update: UserUpdate) -> User:
+        """Copy replacement fields onto an existing user."""
+        for field, value in user_update.model_dump().items():
+            setattr(user, field, value)
         self.session.flush()
         return user
 

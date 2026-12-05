@@ -25,3 +25,56 @@ def _ensure_unique(
     existing_user = users.get_by_email(email)
     if existing_user is not None and existing_user.id != exclude_user_id:
         raise DuplicateUserError(f"User with email {email} already exists")
+
+class DatabaseUserService(UserService):
+    """Relational database implementation of the UserService."""
+
+    def __init__(self, session_factory: sessionmaker[Session]):
+        self._session_factory = session_factory
+
+    def list_users(self) -> list[User]:
+        with self._session_factory() as session:
+            return UserRepository(session).list_all()
+
+    def get_user(self, user_id: int) -> User:
+        with self._session_factory() as session:
+            user = UserRepository(session).get_by_id(user_id)
+            if user is None:
+                raise NotFoundError(f"User with ID {user_id} not found")
+            return user
+
+    def create_user(self, user_create: UserCreate) -> User:
+        try:
+            with self._session_factory.begin() as session:
+                users = UserRepository(session)
+                _ensure_unique(users, user_create.email)
+                user = User(**user_create.model_dump())
+                users.add(user)
+                return user
+        except IntegrityError:
+            raise ConflictError("A user with this email already exists") from None
+
+    def update_user(self, user_id: int, user_update: UserUpdate) -> User:
+        try:
+            with self._session_factory.begin() as session:
+                users = UserRepository(session)
+                user = users.get_by_id(user_id)
+                if user is None:
+                    raise NotFoundError(f"User with ID {user_id} was not found.")
+                _ensure_unique(users, user_update.email, exclude_user_id=user_id)
+                updated = users.replace(user, user_update)
+                session.refresh(updated)
+                return updated
+        except IntegrityError:
+            raise ConflictError("A user with this email already exists") from None
+
+    def delete_user(self, user_id: int) -> None:
+        try:
+            with self._session_factory.begin() as session:
+                users = UserRepository(session)
+                user = users.get_by_id(user_id)
+                if user is None:
+                    raise NotFoundError(f"User with ID {user_id} was not found.")
+                users.delete(user)
+        except IntegrityError:
+            raise UserInUseError(f"User with ID {user_id} is in use and cannot be deleted") from None

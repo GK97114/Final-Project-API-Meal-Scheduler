@@ -33,6 +33,15 @@ class PlannedMealRepository:
         )
         return list(self.session.scalars(statement).all())
 
+    def exists_by_meal_plan_id(self, meal_plan_id: int) -> bool:
+        """Return whether a plan contains at least one planned meal."""
+        statement = (
+            select(PlannedMeal.id)
+            .where(PlannedMeal.meal_plan_id == meal_plan_id)
+            .limit(1)
+        )
+        return self.session.scalar(statement) is not None
+
     def get_by_id(self, meal_id: int) -> PlannedMeal | None:
         """Return a planned meal by ID, or None when absent."""
         return self.session.get(PlannedMeal, meal_id)

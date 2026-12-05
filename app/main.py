@@ -2,15 +2,15 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app import models
+from app import models  # noqa: F401  # Register mapped classes with Base.metadata.
 from app.config import Settings, StorageBackend
 from app.database.session import create_database
 from app.in_memory_store import InMemoryStore
 from app.models.base import Base
-from app.services.food import InMemoryFoodService
-from app.services.goals import InMemoryGoalService
-from app.services.meal_plans import InMemoryMealPlanService
-from app.services.meals import InMemoryPlannedMealService
+from app.services.food import DatabaseFoodService, InMemoryFoodService
+from app.services.goals import DatabaseGoalService, InMemoryGoalService
+from app.services.meal_plans import DatabaseMealPlanService, InMemoryMealPlanService
+from app.services.meals import DatabasePlannedMealService, InMemoryPlannedMealService
 from app.services.users import DatabaseUserService, InMemoryUserService
 
 tags_metadata = [
@@ -22,6 +22,7 @@ tags_metadata = [
     {"name": "Goals", "description": "Operations related to goals."},
 ]
 
+
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     """Choose and build the storage backend services once at startup."""
@@ -31,24 +32,29 @@ async def lifespan(application: FastAPI):
 
     if settings.storage_backend is StorageBackend.MEMORY:
         store = InMemoryStore()
-        application.state.food_service =  InMemoryFoodService(store)
+        application.state.food_service = InMemoryFoodService(store)
         application.state.user_service = InMemoryUserService(store)
         application.state.planned_meal_service = InMemoryPlannedMealService(store)
         application.state.meal_plan_service = InMemoryMealPlanService(store)
-        application.state.goals_service = InMemoryGoalService(store)
+        application.state.goal_service = InMemoryGoalService(store)
     elif settings.storage_backend is StorageBackend.DATABASE:
         database = create_database(settings)
         Base.metadata.create_all(bind=database.engine)
-        application.state.food_service = DatabaseFoodService(database)
+        application.state.food_service = DatabaseFoodService(database.session_factory)
         application.state.user_service = DatabaseUserService(database.session_factory)
-        application.state.planned_meal_service = DatabaseMealService(database)
-        application.state.meal_plan_service = DatabaseMealPlanService(database)
-        application.state.goals_service = DatabaseGoalsService(database)
+        application.state.planned_meal_service = DatabasePlannedMealService(
+            database.session_factory
+        )
+        application.state.meal_plan_service = DatabaseMealPlanService(
+            database.session_factory
+        )
+        application.state.goal_service = DatabaseGoalService(database.session_factory)
 
     yield
 
     if database is not None:
         database.engine.dispose()
+
 
 app = FastAPI(
     title="Diet Scheduler API",
@@ -58,6 +64,7 @@ app = FastAPI(
 )
 
 # Include routers here once they are built
+
 
 @app.get("/health", tags=["Health"])
 def health_check() -> dict[str, str]:

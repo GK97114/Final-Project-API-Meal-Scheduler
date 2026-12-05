@@ -1,5 +1,7 @@
 """Database queries and persistence operations for meal plans."""
 
+from datetime import date
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -44,6 +46,21 @@ class MealPlanRepository:
         if exclude_meal_plan_id is not None:
             statement = statement.where(MealPlan.id != exclude_meal_plan_id)
         return self.session.scalar(statement)
+
+    def replace(
+        self,
+        meal_plan: MealPlan,
+        *,
+        start_date: date,
+        end_date: date,
+        is_active: bool,
+    ) -> MealPlan:
+        """Replace mutable plan fields and flush changes."""
+        meal_plan.start_date = start_date
+        meal_plan.end_date = end_date
+        meal_plan.is_active = is_active
+        self.session.flush()
+        return meal_plan
 
     def add(self, meal_plan: MealPlan) -> MealPlan:
         """Stage a new meal plan and flush generated fields."""

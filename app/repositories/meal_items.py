@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.planned_meal_items import PlannedMealItem
+from app.schemas.planned_meal_items import PlannedMealItemUpdate
 
 
 class PlannedMealItemRepository:
@@ -40,6 +41,17 @@ class PlannedMealItemRepository:
     def add(self, item: PlannedMealItem) -> PlannedMealItem:
         """Stage a meal item and flush generated fields."""
         self.session.add(item)
+        self.session.flush()
+        return item
+
+    def replace(
+        self,
+        item: PlannedMealItem,
+        item_update: PlannedMealItemUpdate,
+    ) -> PlannedMealItem:
+        """Copy replacement fields onto an existing meal item."""
+        for field, value in item_update.model_dump().items():
+            setattr(item, field, value)
         self.session.flush()
         return item
 

@@ -7,11 +7,11 @@ from app.config import Settings, StorageBackend
 from app.database.session import create_database
 from app.in_memory_store import InMemoryStore
 from app.models.base import Base
-from app.services.food import FoodService, InMemoryFoodService
-from app.services.goals import GoalService, InMemoryGoalService
-from app.services.meal_plans import MealPlanService, InMemoryMealPlanService
-from app.services.meals import PlannedMealService, InMemoryPlannedMealService
-from app.services.users import UserService, InMemoryUserService
+from app.services.food import InMemoryFoodService
+from app.services.goals import InMemoryGoalService
+from app.services.meal_plans import InMemoryMealPlanService
+from app.services.meals import InMemoryPlannedMealService
+from app.services.users import DatabaseUserService, InMemoryUserService
 
 tags_metadata = [
     {"name": "Health", "description": "Health check endpoint."},
@@ -40,7 +40,7 @@ async def lifespan(application: FastAPI):
         database = create_database(settings)
         Base.metadata.create_all(bind=database.engine)
         application.state.food_service = DatabaseFoodService(database)
-        application.state.user_service = DatabaseUserService(database)
+        application.state.user_service = DatabaseUserService(database.session_factory)
         application.state.planned_meal_service = DatabaseMealService(database)
         application.state.meal_plan_service = DatabaseMealPlanService(database)
         application.state.goals_service = DatabaseGoalsService(database)

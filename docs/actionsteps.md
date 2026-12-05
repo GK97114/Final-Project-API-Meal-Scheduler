@@ -143,7 +143,9 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 
 - Define service interfaces/contracts for users, foods, goals, plans, and meals.
 - Implement in-memory storage and services behind those contracts.
-- A service using in-memory and database requires a `__init__.py` file and a `base.py` files; the former is the interface and implementation using `__all__ =[]`, the latter is the abstract method definitions
+- Keep abstract service contracts in `base.py`, and implementations in their own modules such as `in_memory.py` and `database.py`.
+- When importing an implementation from its package (for example, `from app.services.users import DatabaseUserService`), re-export it from that package's `__init__.py` and include it in `__all__`. Otherwise, import directly from the module (for example, `from app.services.users.database import DatabaseUserService`). Defining a class in a module does not automatically expose it from the package.
+- After adding a package-level export, verify the exact import from the project root with `python -c "from app.services.users import DatabaseUserService; print(DatabaseUserService)"`.
 - In-Memory is where all the operations are listed and implemented with their correct buisness logic as well as raising exceptions, which much be created and imported
 - Put business rules and ownership/assignment checks in services, not route functions.
 - Add unit tests for normal cases, conflicts, state transitions, and permission rules.

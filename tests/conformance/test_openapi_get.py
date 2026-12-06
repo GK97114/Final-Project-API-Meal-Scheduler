@@ -5,6 +5,7 @@ import schemathesis
 from hypothesis import settings
 from starlette.testclient import TestClient
 
+from app.config import get_settings
 from app.main import app
 
 pytestmark = pytest.mark.conformance
@@ -22,9 +23,13 @@ def test_get_responses_match_openapi(case: schemathesis.Case) -> None:
         monkeypatch.setenv("ADMIN_TEST_TOKEN", ADMIN_TOKEN)
         monkeypatch.setenv("ADMIN_TEST_USER_ID", "3")
 
-        with TestClient(app) as client:
-            case.call_and_validate(
-                app=client.app,
-                headers={"Authorization": f"Bearer {ADMIN_TOKEN}"},
-                excluded_checks=[schemathesis.checks.allow_header_conformance],
-            )
+        get_settings.cache_clear()
+        try:
+            with TestClient(app) as client:
+                case.call_and_validate(
+                    app=client.app,
+                    headers={"Authorization": f"Bearer {ADMIN_TOKEN}"},
+                    excluded_checks=[schemathesis.checks.allow_header_conformance],
+                )
+        finally:
+            get_settings.cache_clear()

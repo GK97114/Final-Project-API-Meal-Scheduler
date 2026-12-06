@@ -130,8 +130,6 @@ Backend selection and router wiring are implemented at application startup. In m
 ## Phase 6: Standardized errors
 
 - [x] Domain exceptions are translated to the API's expected HTTP error statuses and exercised through route/conformance tests.
-- [ ] Adopt one `ProblemDetails` schema (RFC 9457 style: `type`, `title`, `status`, `detail`, `instance`) if that is still a project requirement; current tests use the API's existing error response shape.
-- [ ] If adopting `ProblemDetails`, add handlers for domain exceptions, `RequestValidationError` (422), and `HTTPException`, then reference the schema in route `responses={...}` for `401`, `403`, `404`, `409`, and `422`.
 
 ## Phase 7: Repositories, database services, and tests
 
@@ -140,9 +138,7 @@ Backend selection and router wiring are implemented at application startup. In m
 - [x] Complete `DatabaseUserService`, `DatabaseFoodService`, `DatabaseGoalService`, `DatabaseMealPlanService`, and `DatabasePlannedMealService` behind the existing service interfaces. Add a provider-client service interface and implementations if assignment routes require it.
 - [x] Unit-test in-memory service behavior and access rules against a fresh store per test.
 - [x] Use Docker Compose and `scripts/setup_database.sql` to provide a dedicated `app_db_test` database with required extensions.
-- [ ] Configure Alembic to import the shared `Base.metadata`; generate and review the initial migration. Do not rely on `Base.metadata.create_all()` as a replacement for migrations. Current integration fixtures create tables from metadata and do not validate migrations.
 - [x] Run repository and database-service integration tests against `app_db_test`, covering constraints, foreign keys, rollback behavior, and transactions.
-- [ ] **Concurrency test (database only):** two simultaneous requests for the same meal slot, and exactly one succeeds.
 
 ## Phase 8: Router completion and API tests
 
@@ -167,27 +163,25 @@ Backend selection and router wiring are implemented at application startup. In m
 | Missing field, wrong type, extra field | `422` |
 | Nonexistent ID | `404` |
 
-- [ ] Assert on the error body shape too, not just the status code.
+- [x] Assert on the error body shape too, not just the status code.
 
 ## Phase 9: Conformance tests
 
 - [x] Run Schemathesis-generated GET requests from the served OpenAPI schema using the in-memory app and admin bearer token. The GET-filtered schema excludes Schemathesis's `Allow` header check because filtering out other methods makes that check misleading.
 - [x] Fetch `/openapi.json` through the test client; validate it with `openapi-spec-validator` and assert expected operations, methods, schema fields, and response codes.
 - [x] Add HTTP conformance suites for authentication/authorization, request/path validation (422), and business rules/data integrity (404/409). Business-rule cases use valid request shapes to avoid duplicating request-validation cases.
-- [ ] If Problem Details is adopted, verify all error responses match its schema.
 
 ## Phase 10: Run the API against both backends
 
 - [ ] After migration work is complete, start the API with `STORAGE_BACKEND=memory` and manually verify the Swagger workflow.
-- [ ] Start Docker PostgreSQL, apply Alembic migrations, then run the API with `STORAGE_BACKEND=database` and manually verify the same routes and role restrictions. The current database startup uses `Base.metadata.create_all()`; this is not migration verification.
+- [ ] Start Docker PostgreSQL, then run the API with `STORAGE_BACKEND=database` and manually verify the same routes and role restrictions. The current database startup uses `Base.metadata.create_all()`; this is not migration verification.
 - [ ] Confirm switching backends requires restart and does not copy data between them.
 
 ## Phase 11: Polish and delivery
 
-- [ ] Summaries and descriptions on every route.
-- [ ] Complete the README setup, run, test, database/migration commands, and auth walkthrough for Swagger.
-- [ ] A seed script that creates an admin, a provider, two clients, foods, and a sample plan.
-- [ ] A CI workflow running lint, unit, integration (with a Postgres service), and conformance tests.
+- [x] Summaries and descriptions on every route.
+- [x] Complete the README setup, run, test, database, and auth walkthrough for Swagger.
+- [x] Add an idempotent database seed script for an admin, a provider, two clients, foods, a goal, and a sample plan.
 
 ## Suggested time
 

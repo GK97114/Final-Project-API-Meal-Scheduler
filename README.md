@@ -5,9 +5,9 @@ A FastAPI application for managing meal plans, planned meals, foods, nutrition g
 ## Project status
 
 - Implemented: API routes, Pydantic request/response schemas, role-based access checks, in-memory services, SQLAlchemy repositories/database services, and PostgreSQL integration tests.
-- Test status: the latest full test run passed **136 tests**; the conformance suite passed **75 tests**.
+- Test status: the latest full test run passed **137 tests**; the conformance suite passed **75 tests**.
 - Database setup: in database mode, application tables are currently created from SQLAlchemy metadata at startup. The `migrations/` directory is scaffolded but is not part of the current run workflow.
-- Initial actors are not seeded automatically. Static bearer tokens only work when their configured user IDs point to persisted users with matching roles.
+- The app does not seed actors automatically. Use [the PostgreSQL demo seeder](scripts/seed_demo_data.py) for local Swagger data; static bearer tokens still require the matching user IDs in `.env`.
 - Ruff check and format checks have passed for `tests/conformance`. Repository-wide Ruff checks currently report existing lint and formatting findings outside that folder.
 
 ## How it works
@@ -50,7 +50,7 @@ Each configured token maps to a role and user ID:
 | `provider` | Manage shared foods, goals, and meal plans for assigned clients. |
 | `client` | Access their own data and mark their own meals eaten or skipped. |
 
-Protected requests require a matching persisted user record with the configured ID and role. The app does not create these actors on startup; `POST /users` is admin-protected and creates client users only. See [Local database setup](#local-database-setup) for a one-time development bootstrap.
+Protected requests require a matching persisted user record with the configured ID and role. The app does not create these actors on startup; `POST /users` is admin-protected and creates client users only. The PostgreSQL seeder creates local admin, provider, and client actors without using the API.
 
 ### API areas
 
@@ -93,10 +93,12 @@ Business rules include unique user emails and provider-client assignments, one a
 |   `-- actionsteps.md
 |-- migrations/               # Alembic scaffold; not used by current workflow
 |-- scripts/
-|   `-- setup_database.sql    # PostgreSQL extensions and test database
+|   |-- setup_database.sql    # PostgreSQL extensions and test database
+|   `-- seed_demo_data.py     # Idempotent local PostgreSQL demo data
 |-- tests/
 |   |-- conformance/          # HTTP, auth, OpenAPI, and business-rule checks
 |   |-- integration/
+|   |   |-- test_demo_seed.py # Seeder idempotency
 |   |   |-- repositories/
 |   |   `-- routers/
 |   `-- unit/                 # Auth, schema, and service tests
@@ -138,7 +140,7 @@ Then start the API:
 python -m uvicorn app.main:app --reload
 ```
 
-Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for Swagger UI or [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health) for the public health endpoint. Memory storage starts empty and has no built-in actor seeding, so protected Swagger operations require users to be seeded in the in-memory store first. The automated conformance tests provide their own seeded test actors.
+Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) for Swagger UI or [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health) for the public health endpoint. Memory storage starts empty and has no built-in actor seeding; the PostgreSQL demo seeder does not apply to it. To add demo data in memory mode later, seed the new `InMemoryStore` in the memory branch of the app lifespan after creating the store/services and before yielding control. That setup must run on every startup because memory data is discarded when the process stops. The automated conformance tests seed their own test actors.
 
 ## Local database setup
 
@@ -162,30 +164,22 @@ The database backend is the practical option for manually trying authenticated r
 
    The one-time `scripts/setup_database.sql` initialization creates extensions and `app_db_test`; it does not create application tables. Docker only runs initialization scripts when the data volume is first created.
 
-4. Start the API once so SQLAlchemy creates the application tables, then stop it with `Ctrl+C`:
+4. Run the demo seeder from the repository root:
+
+   ```powershell
+   python -m scripts.seed_demo_data
+   ```
+
+   It creates the application tables from SQLAlchemy metadata if needed, then adds any missing demo users (admin, provider, assigned client, and unassigned client), a provider assignment, foods, a goal, an active plan, meals, and meal items. It is safe to rerun: existing matching records are reused and not overwritten. The script refuses to run unless `DATABASE_URL` points to PostgreSQL database `app_db`; it never seeds `app_db_test`.
+
+5. Copy the three role IDs printed by the seeder into `ADMIN_TEST_USER_ID`, `PROVIDER_TEST_USER_ID`, and `CLIENT_TEST_USER_ID` in `.env`. Set each role's local-only token to a non-empty value if you have not already.
+6. Start the API and open `/docs`:
 
    ```powershell
    python -m uvicorn app.main:app --reload
    ```
 
-5. Add local test actors to `app_db`. In another PowerShell terminal, open a PostgreSQL prompt:
-
-   ```powershell
-   docker compose exec db psql -U postgres -d app_db
-   ```
-
-   Run this SQL only once in an empty development database; it returns the IDs to put in `.env`:
-
-   ```sql
-   INSERT INTO users (email, full_name, role)
-   VALUES
-       ('admin@example.com', 'Local Admin', 'admin'),
-       ('provider@example.com', 'Local Provider', 'provider'),
-       ('client@example.com', 'Local Client', 'client')
-   RETURNING id, email, role;
-   ```
-
-6. Set `ADMIN_TEST_USER_ID`, `PROVIDER_TEST_USER_ID`, and `CLIENT_TEST_USER_ID` to the IDs returned for those roles. Restart the API, open `/docs`, click **Authorize**, and enter one of the configured token values. Swagger handles the `Bearer` scheme.
+   Click **Authorize** and enter one of the configured token values. Swagger handles the `Bearer` scheme. The seeder only creates baseline data; you can add or modify resources through Swagger afterward.
 
 Stop PostgreSQL without deleting its data with `docker compose down`. `docker compose down -v` deletes the database volume; only use it if the local data is disposable and you want the initialization scripts to run again.
 

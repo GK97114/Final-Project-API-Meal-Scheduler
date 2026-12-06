@@ -7,6 +7,8 @@ from starlette.testclient import TestClient
 
 from app.main import app
 
+pytestmark = pytest.mark.conformance
+
 ADMIN_TOKEN = "conformance-admin-token"
 schema = schemathesis.openapi.from_asgi("/openapi.json", app).include(method="GET")
 

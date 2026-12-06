@@ -8,6 +8,7 @@ from app.database.session import create_database
 from app.in_memory_store import InMemoryStore
 from app.models.base import Base
 from app.routers import foods, goals, meal_plans, meals, provider_clients, users
+from app.schemas.health import HealthResponse
 from app.services.food import DatabaseFoodService, InMemoryFoodService
 from app.services.goals import DatabaseGoalService, InMemoryGoalService
 from app.services.meal_plans import DatabaseMealPlanService, InMemoryMealPlanService
@@ -84,7 +85,7 @@ for router in (
     app.include_router(router)
 
 
-@app.get("/health", tags=["Health"])
-def health_check() -> dict[str, str]:
+@app.get("/health", tags=["Health"], response_model=HealthResponse)
+def health_check() -> HealthResponse:
     """Health check endpoint."""
-    return {"status": "ok"}
+    return HealthResponse(status="ok")

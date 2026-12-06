@@ -136,7 +136,7 @@ Add pagination and filtering (`?status=`, `?from=`, `?to=`) to list endpoints. R
 - [x] Configure the SQLAlchemy engine/session factory and database URL; create one session factory per application instance.
 - [x] Add repositories around the shared mapped models. Repositories perform queries and flushes; database services own transaction boundaries and translate persistence errors to domain exceptions.
 - [x] Complete `DatabaseUserService`, `DatabaseFoodService`, `DatabaseGoalService`, `DatabaseMealPlanService`, and `DatabasePlannedMealService` behind the existing service interfaces. Add a provider-client service interface and implementations if assignment routes require it.
-- [ ] Unit-test database service behavior and error translation. Use repository fakes/mocks only for service unit tests; do not treat them as database integration coverage.
+- [x] Unit-test in-memory service behavior and access rules against a fresh store per test.
 - [ ] Use Docker Compose and `scripts/setup_database.sql` to provide a dedicated `app_db_test` database with required extensions.
 - [ ] Configure Alembic to import the shared `Base.metadata`; generate and review the initial migration. Do not rely on `Base.metadata.create_all()` as a replacement for migrations.
 - [ ] Run repository and database-service integration tests against `app_db_test`, covering constraints, foreign keys, rollback behavior, and transactions.

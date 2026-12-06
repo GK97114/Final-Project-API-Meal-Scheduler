@@ -53,7 +53,7 @@ Each importable Python package needs an `__init__.py`. Keep `.env`, virtual envi
 - `STORAGE_BACKEND=memory` is the Phase 1 development mode. It is process-local and loses data when the app restarts.
 - `STORAGE_BACKEND=database` selects PostgreSQL services. Switching the setting selects a backend at application startup; it does not copy data between backends.
 - Validate the setting and fail clearly for unsupported values. Do not scatter backend checks through route handlers.
-- The current `.env.example` selects `database`, while the action plan starts with `memory`. Align the example and local `.env` with the mode being developed.
+- The current `.env.example` selects `memory`; set `STORAGE_BACKEND=database` and a test database URL only when moving to the PostgreSQL phase.
 
 ### 0.3 Know what each setup file does
 
@@ -72,7 +72,7 @@ These are the main libraries listed in the current requirements file, grouped by
 | --- | --- | --- |
 | HTTP API | FastAPI, Uvicorn | Define the API and serve it as an ASGI application. |
 | Settings and validation | Pydantic, pydantic-settings, python-dotenv, email-validator | Validate request/configuration data, load settings from environment files, and validate email fields. |
-| Authentication | PyJWT, pwdlib, argon2-cffi, python-multipart | Sign and validate JWTs, hash passwords, and parse OAuth2 form submissions. |
+| Authentication | FastAPI `HTTPBearer` | Read the local static test token; this project does not use password login, JWTs, or token issuance. |
 | PostgreSQL persistence | SQLAlchemy, psycopg | Map Python models to relational data and connect to PostgreSQL. |
 | Schema changes | Alembic | Track, review, apply, and roll back database schema revisions. |
 | Tests | pytest, pytest-cov, HTTPX, Hypothesis, Schemathesis | Run tests, measure coverage, exercise the API, generate test cases, and check OpenAPI conformance. |
@@ -120,6 +120,7 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 - Keep the initial `/health` endpoint as a smoke test; do not connect to PostgreSQL or add business routes yet.
 - Add environment settings in `app/config.py`; never hardcode secrets in `main.py`.
 - Configure pytest markers (`unit`, `integration`, `conformance`) and Ruff. Keep database settings optional in memory mode.
+- Keep `CLIENT_TEST_TOKEN`, `PROVIDER_TEST_TOKEN`, and `ADMIN_TEST_TOKEN` local. `CLIENT_TEST_USER_ID`, `PROVIDER_TEST_USER_ID`, and `ADMIN_TEST_USER_ID` must identify persisted users with matching roles.
 - Start the server with `python -m uvicorn app.main:app --reload`; check `/health` and `/docs`.
 - Utilize ruff to lint for issues: `.\.venv\Scripts\python.exe -m ruff check .` and `.\.venv\Scripts\python.exe -m ruff format --check .` to check for errors and formating problems.
 - Use `ruff check --fix` to fix problems, and `ruff format .` to fix formatting issues in Python
@@ -141,34 +142,53 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 
 ## Phase 3: In-memory services
 
-- Define service interfaces/contracts for users, foods, goals, plans, and meals.
-- Implement in-memory storage and services behind those contracts.
+- Define service interfaces/contracts for users, foods, goals, meal plans, planned meals/items, and provider-client assignments.
+- Implement `InMemoryStore` and in-memory services behind those contracts. Create one store per app instance and share it across all in-memory services.
 - Keep abstract service contracts in `base.py`, and implementations in their own modules such as `in_memory.py` and `database.py`.
 - When importing an implementation from its package (for example, `from app.services.users import DatabaseUserService`), re-export it from that package's `__init__.py` and include it in `__all__`. Otherwise, import directly from the module (for example, `from app.services.users.database import DatabaseUserService`). Defining a class in a module does not automatically expose it from the package.
 - After adding a package-level export, verify the exact import from the project root with `python -c "from app.services.users import DatabaseUserService; print(DatabaseUserService)"`.
-- In-Memory is where all the operations are listed and implemented with their correct buisness logic as well as raising exceptions, which much be created and imported
+- In-memory services implement business rules and raise domain exceptions from `app/exceptions.py`; do not rely on database constraints or defaults in this backend.
 - Put business rules and ownership/assignment checks in services, not route functions.
-- Add unit tests for normal cases, conflicts, state transitions, and permission rules.
+- Unit service tests should instantiate a fresh `InMemoryStore` and call services directly. Cover normal behavior, conflicts, state transitions, user/assignment access, and referenced-resource deletion.
 
 **Exit check:** core behavior works without a database and can be tested directly.
 
 ## Phase 4: Authentication and authorization
 
-- Create `app/config.py` to set your `BaseSettings` and to create a `lru_cache` to create 1 shared instance of app settings
-- Create `app/dependencies.py` for FastAPI dependicies that expose app services
-- Then create `auth/users.py` to setup enum for what users roles are available, and a way to check the user roles based on the given token
-- `auth/depndencies.py` is the last file to create, makes a FastAPI dependencies for authentication and authoriziation; sets the response rules and roles access requirements
+- Keep configuration in `app/config.py` (`BaseSettings` and cached settings); expose app services in `app/dependencies.py`.
+- In `app/auth/users.py`, map each configured token to a `UserRole` and configured persisted user ID. Keep authentication roles aligned with model `Role` values (`client`, `provider`, `admin`).
+- In `app/auth/dependencies.py`, use FastAPI `HTTPBearer`, `CurrentUser` for the token principal, and `CurrentActor` to load the persisted `User` through `UserService`. Reject an unknown token, missing actor, or token/actor role mismatch with `401`.
+- Use `AdminUser` and role dependencies for role-only endpoint gates; pass the persisted `CurrentActor` to services that perform ownership or provider-assignment checks.
+- Seed the configured users before using these routes. The create-user route creates clients, so it cannot bootstrap the configured admin or provider.
 
 **Exit check:** authentication identifies the caller and authorization consistently limits access.
 
 ## Phase 5: HTTP routes
 
-- Add routers for authentication, assignments, foods, goals, meal plans, meals, and meal items.
-- Have routes validate/translate HTTP input and call services; keep business rules in services.
+- Add routers for users, provider-client assignments, foods, goals, meal plans, planned meals, and meal items.
+- Define service dependencies using `Annotated[..., Depends(get_*_service)]`. Routes validate/translate HTTP input and call services; keep business rules in services.
+- Translate domain exceptions to HTTP responses in router handlers/helpers: typically `NotFoundError` → `404`, `ForbiddenError` → `403`, and `ConflictError` → `409`.
 - Add pagination and filtering to list routes.
-- Include routers from the application entry point.
+- Include every router from `app/main.py`; initialize the selected backend in the FastAPI lifespan and store its services on `application.state`.
 
 **Exit check:** the API works end to end using the in-memory backend.
+
+### Layer order and file responsibilities
+
+Use this sequence when adding a resource or changing a behavior:
+
+1. Define shared ORM models/enums and Pydantic request/response schemas.
+2. Define the service contract in `app/services/<resource>/base.py`.
+3. Implement and test `in_memory.py` against the shared `InMemoryStore`.
+4. Add repository query/flush methods in `app/repositories/`.
+5. Implement `database.py` with the same service contract. Database services own transaction boundaries; repositories flush but do not commit.
+6. Add or update auth/access checks, then wire route dependencies and HTTP error mappings.
+7. Register the backend service in `app/main.py` and include the router.
+8. Add in-memory unit tests, then PostgreSQL integration tests, then OpenAPI conformance tests.
+
+Useful existing symbols include `get_user_for_token`, `get_current_actor`, `get_*_service`, `require_client_read_access`, and `require_client_manage_access`. Prefer reusing these patterns over putting persistence or ownership logic directly in routes.
+
+The current app selects services from `Settings.storage_backend`, shares one in-memory store across memory services, and shares one SQLAlchemy session factory across database services. `Base.metadata.create_all()` is currently used at database startup; use Alembic migrations for schema evolution rather than treating `create_all()` as a migration system.
 
 ## Phase 6: Standardized errors
 
@@ -178,21 +198,23 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 
 **Exit check:** errors have a stable public format and match the API documentation.
 
-## Phase 7: Memory-backend integration tests
+## Phase 7: In-memory service unit tests
 
-- Create reusable fixtures for anonymous, client, provider, and admin users.
-- Exercise the API through `TestClient`, including negative authorization and validation cases.
-- Keep this phase memory-only; add database parameterization after the database implementation exists.
+- Keep service unit tests in `tests/unit/services/`; create a fresh `InMemoryStore` for each test.
+- Call service methods directly and verify results, state changes, domain exceptions, and role/assignment rules.
+- Cover user and food CRUD/error cases, goal upsert/access, plan conflicts/access, meal transitions/items, and provider-client assignments.
+- Do not use PostgreSQL or mock repositories in these in-memory service unit tests.
 
-**Exit check:** endpoint behavior matches the service rules without requiring PostgreSQL.
+**Exit check:** service business rules work without HTTP or a database connection.
 
-## Phase 8: PostgreSQL and Alembic
+## Phase 8: PostgreSQL repository, service, and route integration tests
 
 1. Start PostgreSQL with `docker compose up -d` and wait for its health check.
-2. Confirm `DATABASE_URL` targets `app_db` on host port `54323` for a host-running app.
-3. Implement SQLAlchemy metadata/models and repositories behind the existing service contracts.
-4. Update `migrations/env.py` to load the database URL from settings and import the model metadata. The generated `target_metadata = None` and placeholder `sqlalchemy.url` are not ready for autogeneration.
-5. Create and review the first revision, then apply it:
+2. Use the dedicated disposable `app_db_test` database for tests; never point integration tests at development `app_db`.
+3. Confirm the test `DATABASE_URL` uses host port `54323` for a host-running app. Keep the test data isolated and reset between tests.
+4. Implement SQLAlchemy repositories and database services behind the same contracts used by in-memory services. Services own transaction/commit/rollback boundaries; repositories perform queries and `flush()`.
+5. Update `migrations/env.py` to load the database URL from settings and import the model metadata. The generated `target_metadata = None` and placeholder `sqlalchemy.url` are not ready for autogeneration.
+6. Create and review the first revision, then apply it:
 
    ```powershell
    .\.venv\Scripts\alembic.exe revision --autogenerate -m "initial schema"
@@ -200,13 +222,14 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
    .\.venv\Scripts\alembic.exe current
    ```
 
-6. Review every generated revision before applying it. Confirm unique/check/foreign-key constraints and any PostgreSQL-specific indexes are represented correctly.
-7. Test repositories against `app_db_test`, then run API contract tests against both backends.
-8. Add a database concurrency test for the unique meal-slot rule.
+7. Review every generated revision before applying it. Confirm unique/check/foreign-key constraints and any PostgreSQL-specific indexes are represented correctly.
+8. Run repository and database-service integration tests against `app_db_test`, including constraint, transaction, rollback, and error-mapping behavior.
+9. Run route integration tests against the app configured for the disposable PostgreSQL database, with persisted test actors matching the configured token IDs.
+10. Add a database concurrency test for the unique meal-slot rule.
 
 `alembic init migrations` creates the Alembic scaffolding; it does not create tables. `revision --autogenerate` requires imported SQLAlchemy models and non-`None` metadata. `upgrade head` requires a reachable database. Use `alembic history` to inspect revisions and `alembic downgrade -1` only when intentionally rolling back one revision.
 
-**Exit check:** a fresh database can be created from the bootstrap script and brought to the latest schema using Alembic.
+**Exit check:** a fresh disposable PostgreSQL database can be bootstrapped, migrated, and used by repository, service, and route integration tests.
 
 ## Phase 9: OpenAPI conformance
 

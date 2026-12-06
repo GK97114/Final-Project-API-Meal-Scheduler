@@ -38,5 +38,11 @@ def test_assignments_are_admin_created_and_provider_scoped() -> None:
         service.assign_client(provider.id, client.id, admin)
     with pytest.raises(ForbiddenError):
         service.assign_client(provider.id, client.id, provider)
+    with pytest.raises(ForbiddenError):
+        service.list_clients(provider.id, client)
     with pytest.raises(NotFoundError):
         service.list_clients(provider.id, other_provider)
+    with pytest.raises(NotFoundError):
+        service.assign_client(999, client.id, admin)
+    with pytest.raises(NotFoundError):
+        service.assign_client(provider.id, 999, admin)

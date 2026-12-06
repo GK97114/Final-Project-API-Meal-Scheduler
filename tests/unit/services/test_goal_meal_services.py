@@ -155,6 +155,44 @@ def test_meal_service_checks_plan_dates_and_duplicate_slots(
         )
 
 
+def test_meal_reads_are_limited_to_the_client_and_assigned_provider(
+    store: InMemoryStore,
+) -> None:
+    admin = add_user(store, 1, Role.ADMIN)
+    client = add_user(store, 2, Role.CLIENT)
+    other_client = add_user(store, 3, Role.CLIENT)
+    provider = add_user(store, 4, Role.PROVIDER)
+    add_assignment(store, provider.id, client.id)
+    client_plan = add_plan(store, client.id, plan_id=1)
+    other_plan = add_plan(store, other_client.id, plan_id=2)
+    service = InMemoryPlannedMealService(store)
+    client_meal = service.create_meal(
+        client_plan.id,
+        PlannedMealCreate(
+            meal_date=client_plan.start_date,
+            meal_type=MealType.BREAKFAST,
+        ),
+        admin,
+    )
+    other_meal = service.create_meal(
+        other_plan.id,
+        PlannedMealCreate(
+            meal_date=other_plan.start_date,
+            meal_type=MealType.BREAKFAST,
+        ),
+        admin,
+    )
+
+    assert service.list_meals(client) == [client_meal]
+    assert service.list_meals(provider) == [client_meal]
+    assert service.list_meals(admin) == [client_meal, other_meal]
+    assert service.get_meal(client_meal.id, provider) is client_meal
+    with pytest.raises(NotFoundError):
+        service.get_meal(other_meal.id, client)
+    with pytest.raises(ClientNotAssignedError):
+        service.list_meals(provider, meal_plan_id=other_plan.id)
+
+
 def test_meal_status_transitions_and_future_eating_rules(store: InMemoryStore) -> None:
     admin = add_user(store, 1, Role.ADMIN)
     client = add_user(store, 2, Role.CLIENT)
@@ -255,3 +293,47 @@ def test_deleting_planned_meal_removes_its_items(store: InMemoryStore) -> None:
 
     assert meal.id not in store.planned_meals
     assert item.id not in store.planned_meal_items
+
+
+def test_meal_item_deletion_checks_meal_ownership(store: InMemoryStore) -> None:
+    admin = add_user(store, 1, Role.ADMIN)
+    client = add_user(store, 2, Role.CLIENT)
+    plan = add_plan(store, client.id)
+    food_service = InMemoryFoodService(store)
+    meal_service = InMemoryPlannedMealService(store)
+    food = food_service.create_food(
+        FoodCreate(
+            name="Apple",
+            serving_size="1 medium",
+            calories_per_serving=95,
+            protein_g=0,
+            carbs_g=25,
+            fat_g=0,
+        )
+    )
+    first_meal = meal_service.create_meal(
+        plan.id,
+        PlannedMealCreate(meal_date=plan.start_date, meal_type=MealType.LUNCH),
+        admin,
+    )
+    second_meal = meal_service.create_meal(
+        plan.id,
+        PlannedMealCreate(meal_date=plan.start_date, meal_type=MealType.DINNER),
+        admin,
+    )
+    first_item = meal_service.add_item(
+        first_meal.id,
+        PlannedMealItemCreate(food_id=food.id, servings=Decimal(1)),
+        admin,
+    )
+    second_item = meal_service.add_item(
+        second_meal.id,
+        PlannedMealItemCreate(food_id=food.id, servings=Decimal(1)),
+        admin,
+    )
+
+    meal_service.delete_item(first_meal.id, first_item.id, admin)
+
+    assert first_item.id not in store.planned_meal_items
+    with pytest.raises(NotFoundError):
+        meal_service.delete_item(first_meal.id, second_item.id, admin)

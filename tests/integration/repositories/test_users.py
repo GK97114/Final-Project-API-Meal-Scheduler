@@ -38,9 +38,9 @@ def test_user_repository_crud_and_case_insensitive_email_lookup(
 
         updated = users.replace(
             client,
-            UserUpdate(email="renamed@repository.test", full_name="Updated Client"),
+            UserUpdate(email="renamed@repository.com", full_name="Updated Client"),
         )
-        assert updated.email == "renamed@repository.test"
+        assert updated.email == "renamed@repository.com"
         assert updated.full_name == "Updated Client"
 
         users.delete(provider)

@@ -27,9 +27,10 @@ TEST_TOKENS = {
 @pytest.fixture(scope="session")
 def test_database_url() -> str:
     """Return a URL explicitly targeting the disposable PostgreSQL test database."""
-    database_url = os.environ.get("TEST_DATABASE_URL") or dotenv_values(".env").get(
-        "TEST_DATABASE_URL"
-    )
+    if "TEST_DATABASE_URL" in os.environ:
+        database_url = os.environ["TEST_DATABASE_URL"]
+    else:
+        database_url = dotenv_values(".env").get("TEST_DATABASE_URL")
     if not database_url:
         pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL integration tests.")
 

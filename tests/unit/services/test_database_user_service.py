@@ -1,3 +1,5 @@
+"""Tests for the database user service."""
+
 from unittest.mock import Mock
 
 import pytest

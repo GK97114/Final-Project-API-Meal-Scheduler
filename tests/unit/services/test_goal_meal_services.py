@@ -1,3 +1,5 @@
+"""Tests for the in-memory goal and meal services."""
+
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 

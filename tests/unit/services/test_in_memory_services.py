@@ -1,3 +1,5 @@
+"""In-memory tests for the user, food, and meal plan services, ensuring proper handling of creation, updates, and deletion constraints, including reference checks."""
+
 from datetime import UTC, date, datetime
 from decimal import Decimal
 

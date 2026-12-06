@@ -1,3 +1,5 @@
+"""In-memory tests for the provider-client service, ensuring proper handling of assignments, scoping, and permission checks."""
+
 from datetime import UTC, datetime
 
 import pytest

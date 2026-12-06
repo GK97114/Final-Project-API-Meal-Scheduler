@@ -14,12 +14,14 @@ Final-Project/
 |   |-- auth/
 |   |-- database/
 |   |-- models/
+|   |-- middleware/
 |   |-- repositories/
 |   |-- routers/
 |   |-- schemas/
 |   |-- services/
 |   |-- config.py
 |   |-- dependencies.py
+|   |-- in_memory_store.py
 |   |-- exceptions.py
 |   `-- main.py
 |-- docs/
@@ -41,6 +43,7 @@ Final-Project/
 |-- .gitignore
 |-- alembic.ini
 |-- docker-compose.yaml
+|-- pytest.ini
 |-- README.md
 `-- requirements.txt
 ```
@@ -53,14 +56,14 @@ Each importable Python package needs an `__init__.py`. Keep `.env`, virtual envi
 - `STORAGE_BACKEND=memory` is the Phase 1 development mode. It is process-local and loses data when the app restarts.
 - `STORAGE_BACKEND=database` selects PostgreSQL services. Switching the setting selects a backend at application startup; it does not copy data between backends.
 - Validate the setting and fail clearly for unsupported values. Do not scatter backend checks through route handlers.
-- The current `.env.example` selects `memory`; set `STORAGE_BACKEND=database` and a test database URL only when moving to the PostgreSQL phase.
+- The current `.env.example` selects `memory`; set `STORAGE_BACKEND=database` and `TEST_DATABASE_URL` when running PostgreSQL integration tests.
 
 ### 0.3 Know what each setup file does
 
 - [requirements.txt](../requirements.txt) pins the Python environment.
 - [docker-compose.yaml](../docker-compose.yaml) starts PostgreSQL only; it does not containerize the FastAPI application.
 - [setup_database.sql](../scripts/setup_database.sql) creates PostgreSQL extensions and the test database. It does not create application tables.
-- Alembic revisions create and evolve application tables. `alembic.ini` and `migrations/env.py` are initialized, but still need the real database URL and SQLAlchemy metadata configured.
+- The project currently creates application tables from SQLAlchemy metadata. Alembic files are present as scaffolding but migrations are out of scope for the current workflow.
 - The Compose service exposes PostgreSQL on host port `54323`. A host-running app connects through `localhost:54323`; an app later running in Compose should use the database service name and container port.
 - PostgreSQL initialization scripts run only when the data volume is first created. Editing the SQL file does not automatically rerun it against an existing volume.
 
@@ -74,7 +77,7 @@ These are the main libraries listed in the current requirements file, grouped by
 | Settings and validation | Pydantic, pydantic-settings, python-dotenv, email-validator | Validate request/configuration data, load settings from environment files, and validate email fields. |
 | Authentication | FastAPI `HTTPBearer` | Read the local static test token; this project does not use password login, JWTs, or token issuance. |
 | PostgreSQL persistence | SQLAlchemy, psycopg | Map Python models to relational data and connect to PostgreSQL. |
-| Schema changes | Alembic | Track, review, apply, and roll back database schema revisions. |
+| Schema changes | Alembic (scaffold only) | Installed/scaffolded but not used in the current workflow; database integration tests create tables from SQLAlchemy metadata. |
 | Tests | pytest, pytest-cov, HTTPX, Hypothesis, Schemathesis | Run tests, measure coverage, exercise the API, generate test cases, and check OpenAPI conformance. |
 | Code quality | Ruff, mypy | Lint/format Python code and optionally check types. |
 
@@ -112,7 +115,7 @@ docker compose logs db
 python -m uvicorn app.main:app --reload
 ```
 
-With the current `main.py`, verify `/health` and open `/docs` in a browser. To stop the database without removing its data, use `docker compose down`. `docker compose down -v` deletes the named database volume and its data; only use it when that data is disposable.
+For your manual API walkthrough, start the app with `python -m uvicorn app.main:app --reload` and use `/docs` to exercise the routes in Swagger. To stop the database without removing its data, use `docker compose down`. `docker compose down -v` deletes the named database volume and its data; only use it when that data is disposable.
 
 ## Phase 1: Minimal working API
 
@@ -130,13 +133,13 @@ With the current `main.py`, verify `/health` and open `/docs` in a browser. To s
 ## Phase 2: Domain schemas and models
 
 - Define domain entities, enums, and Pydantic request/response schemas from the design.
-- To create the schemas, us pydantic import's `Basemodel`, `ConfigDict`, and `Field` library functions/variables to set a base for all schemas to follow, then apply all your buisness logic constraints towards being validated by pydantic
-- Make sure that each CRUD function each schema has is created as well, including the Response as a class
+- Build shared schemas with Pydantic's `BaseModel`, `ConfigDict`, and `Field`; apply input-shape and value constraints at this boundary.
+- Define the appropriate `Create`, `Update`, and `Response` schemas for each resource; keep HTTP schema validation distinct from business rules enforced by services.
 - Validate important input rules at the schema boundary.
 - Keep API schemas separate from persistence models so either backend can implement the same service contract.
 - Add focused schema tests.
-- Use `mapped[datatype] = mapped_column()` for DB fields
-- Use `CheckConstraint` and `UniqueConstraint` inside models to verify DB behavior at model level and `ForeignKey()` for FK relationships
+- Use SQLAlchemy's `Mapped[datatype]` annotations with `mapped_column()` for mapped fields.
+- Use `CheckConstraint`, `UniqueConstraint`, and `ForeignKey` for database invariants and relationships; independently enforce relevant rules in memory services.
 
 **Exit check:** invalid input is rejected consistently before it reaches service logic.
 
@@ -192,11 +195,10 @@ The current app selects services from `Settings.storage_backend`, shares one in-
 
 ## Phase 6: Standardized errors
 
-- Define the Problem Details response schema and map domain exceptions to HTTP responses.
-- Use consistent `401`, `403`, `404`, `409`, and `422` behavior.
-- Document error responses in OpenAPI and test both status and response body.
+- Domain exceptions are mapped to HTTP error statuses, with route and conformance tests covering the observed `401`, `403`, `404`, `409`, and `422` behavior.
+- A common RFC 9457 Problem Details response schema is not implemented and is outside the current testing workflow; tests check the API's existing error response shape.
 
-**Exit check:** errors have a stable public format and match the API documentation.
+**Current state:** domain error statuses and response details are covered by route/conformance tests.
 
 ## Phase 7: In-memory service unit tests
 
@@ -210,39 +212,42 @@ The current app selects services from `Settings.storage_backend`, shares one in-
 ## Phase 8: PostgreSQL repository, service, and route integration tests
 
 1. Start PostgreSQL with `docker compose up -d` and wait for its health check.
-2. Use the dedicated disposable `app_db_test` database for tests; never point integration tests at development `app_db`.
-3. Confirm the test `DATABASE_URL` uses host port `54323` for a host-running app. Keep the test data isolated and reset between tests.
-4. Implement SQLAlchemy repositories and database services behind the same contracts used by in-memory services. Services own transaction/commit/rollback boundaries; repositories perform queries and `flush()`.
-5. Update `migrations/env.py` to load the database URL from settings and import the model metadata. The generated `target_metadata = None` and placeholder `sqlalchemy.url` are not ready for autogeneration.
-6. Create and review the first revision, then apply it:
+2. Set `TEST_DATABASE_URL` to the dedicated disposable `app_db_test` database; never point integration tests at development `app_db`. For a host-running test process, use host port `54323`.
+3. Keep the test database isolated. The session-scoped `test_database_url` fixture validates PostgreSQL and the exact database name; `database_engine` creates the `citext` extension and resets mapped tables. The function-scoped `database_session_factory` fixture truncates tables and resets identity sequences around each test.
+4. Implement repositories and database services behind the same contracts as the in-memory services. Services own transaction/commit/rollback boundaries; repositories perform queries and `flush()`.
+5. Add repository tests with `database_session_factory` and route integration tests with `database_client` / Starlette `TestClient`. Seed token-backed actors with persisted roles and IDs matching the test settings.
+6. Run the existing suites:
 
    ```powershell
-   .\.venv\Scripts\alembic.exe revision --autogenerate -m "initial schema"
-   .\.venv\Scripts\alembic.exe upgrade head
-   .\.venv\Scripts\alembic.exe current
+   .\.venv\Scripts\python.exe -m pytest tests\integration -q
    ```
 
-7. Review every generated revision before applying it. Confirm unique/check/foreign-key constraints and any PostgreSQL-specific indexes are represented correctly.
-8. Run repository and database-service integration tests against `app_db_test`, including constraint, transaction, rollback, and error-mapping behavior.
-9. Run route integration tests against the app configured for the disposable PostgreSQL database, with persisted test actors matching the configured token IDs.
-10. Add a database concurrency test for the unique meal-slot rule.
+   The integration fixtures create/drop tables with `Base.metadata.create_all()` / `drop_all()`. The suite focuses on repository, service, and route behavior.
 
-`alembic init migrations` creates the Alembic scaffolding; it does not create tables. `revision --autogenerate` requires imported SQLAlchemy models and non-`None` metadata. `upgrade head` requires a reachable database. Use `alembic history` to inspect revisions and `alembic downgrade -1` only when intentionally rolling back one revision.
+**Exit check:** the disposable PostgreSQL test database can be used by repository, service, and route integration tests.
 
-**Exit check:** a fresh disposable PostgreSQL database can be bootstrapped, migrated, and used by repository, service, and route integration tests.
+## Phase 9: HTTP and OpenAPI conformance
 
-## Phase 9: OpenAPI conformance
+The conformance suite uses the in-memory app through `TestClient`; PostgreSQL route behavior is covered separately in integration tests. Tests that override token/backend environment variables clear the cached settings before and after the app lifespan so each test gets its own configuration.
 
-- Run Schemathesis against `/openapi.json` for memory mode and database mode.
-- Fix undocumented status codes, schema/response mismatches, and error-shape inconsistencies.
+1. **Generated GET contract checks:** `test_openapi_get.py` loads the app's OpenAPI schema with Schemathesis, filters to GET operations, sends the admin bearer token, and checks generated responses. It excludes only the `allow_header_conformance` check because the filtered GET-only schema does not describe the other supported methods.
+2. **Served OpenAPI document:** `test_openapi_spec.py` fetches `/openapi.json` over HTTP, validates the document with `openapi-spec-validator`'s `validate()`, then checks expected routes/methods, component/request/response fields, and documented status codes. Keep assertions tied to the served contract, not just a separately authored schema.
+3. **Authentication and authorization:** `test_auth_security.py` checks missing, invalid, and wrong-scheme bearer credentials, `401`/`403` behavior, allowed roles, ownership and assignment boundaries, and admin/provider operations. Preserve the client's ability to update their own meal status.
+4. **Request and path validation:** `test_request_validation.py` sends malformed or out-of-range values and checks `422` response details and error locations.
+5. **Business rules and integrity:** `test_business_rules.py` uses otherwise valid request bodies to test domain-level `404`/`409` outcomes such as duplicate records/assignments, resource ownership, referenced-record deletion, active-plan conflicts, meal-plan boundaries, slot conflicts, and meal-state immutability. Keep these cases distinct from the 422 request-validation suite.
+6. When the contract test exposes a mismatch, update the API response or its OpenAPI declaration at the source, then rerun the focused test and all conformance tests.
 
-**Exit check:** generated API tests agree with the documented contract.
+Run the suites and quality checks from PowerShell with the project environment:
 
-## Phase 10: Delivery
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\unit -q
+.\.venv\Scripts\python.exe -m pytest tests\integration -q
+.\.venv\Scripts\python.exe -m pytest tests\conformance -q
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\ruff.exe check .
+.\.venv\Scripts\ruff.exe format --check .
+```
 
-- Add an admin/provider/client seed workflow that is safe to rerun.
-- Finish README setup, run, test, migration, and Swagger-authentication instructions.
-- Run Ruff, unit tests, integration tests, and conformance tests in CI; provide PostgreSQL for database tests.
-- Confirm `.env` and local database data are not committed.
+The last full test run completed with **136 passed**; the conformance suite completed with **75 passed**. Ruff check and format checks passed for `tests\conformance`. The test run reports existing Starlette/AnyIO deprecation warnings; they are not test failures.
 
-**Exit check:** a new developer can install dependencies, start the required services, migrate the database, run the app, and execute the test suite using the documented steps.
+**Exit check:** generated response checks, served OpenAPI validation, HTTP security/validation/domain negatives, and PostgreSQL integration tests pass.

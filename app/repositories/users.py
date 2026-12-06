@@ -38,6 +38,7 @@ class UserRepository:
         for field, value in user_update.model_dump().items():
             setattr(user, field, value)
         self.session.flush()
+        self.session.refresh(user)
         return user
 
     def delete(self, user: User) -> None:

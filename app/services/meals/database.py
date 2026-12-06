@@ -212,6 +212,7 @@ class DatabasePlannedMealService(PlannedMealService):
                 raise FutureMealError("A future meal cannot be marked as eaten")
             meal.status = new_status
             session.flush()
+            session.refresh(meal)
             return meal
 
     @staticmethod

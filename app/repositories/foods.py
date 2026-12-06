@@ -43,6 +43,7 @@ class FoodRepository:
         for field, value in food_update.model_dump().items():
             setattr(food, field, value)
         self.session.flush()
+        self.session.refresh(food)
         return food
 
     def delete(self, food: Food) -> None:

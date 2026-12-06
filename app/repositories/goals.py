@@ -33,4 +33,5 @@ class GoalRepository:
         for field, value in goal_update.model_dump().items():
             setattr(goal, field, value)
         self.session.flush()
+        self.session.refresh(goal)
         return goal

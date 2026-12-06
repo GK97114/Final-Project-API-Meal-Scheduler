@@ -60,6 +60,7 @@ class MealPlanRepository:
         meal_plan.end_date = end_date
         meal_plan.is_active = is_active
         self.session.flush()
+        self.session.refresh(meal_plan)
         return meal_plan
 
     def add(self, meal_plan: MealPlan) -> MealPlan:

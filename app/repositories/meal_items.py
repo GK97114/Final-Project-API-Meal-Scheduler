@@ -53,6 +53,7 @@ class PlannedMealItemRepository:
         for field, value in item_update.model_dump().items():
             setattr(item, field, value)
         self.session.flush()
+        self.session.refresh(item)
         return item
 
     def delete(self, item: PlannedMealItem) -> None:

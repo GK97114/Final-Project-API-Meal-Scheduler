@@ -122,9 +122,9 @@ def database_test_users(
 ) -> dict[UserRole, User]:
     """Seed client, provider, and admin actors for authenticated route tests."""
     role_users = (
-        (UserRole.CLIENT, Role.CLIENT, "client@example.test", "Test Client"),
-        (UserRole.PROVIDER, Role.PROVIDER, "provider@example.test", "Test Provider"),
-        (UserRole.ADMIN, Role.ADMIN, "admin@example.test", "Test Admin"),
+        (UserRole.CLIENT, Role.CLIENT, "client@example.com", "Test Client"),
+        (UserRole.PROVIDER, Role.PROVIDER, "provider@example.com", "Test Provider"),
+        (UserRole.ADMIN, Role.ADMIN, "admin@example.com", "Test Admin"),
     )
     expected_ids = {
         UserRole.CLIENT: integration_settings.default_user_id,

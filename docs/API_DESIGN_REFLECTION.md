@@ -32,18 +32,64 @@ There are services, routers, repositores, schemas, and models:
 
 *Identify one responsibility that could live in a different module, and explain your reasoning either way.*
 
+The services implemented are fairly cohesive in their design, and I would not really discern if any one module could be broken up or combined with another.
 
+The only consideration of coupling could be argued for the services layer, since both the in-memory and Postgre Database service implementations rely on the same model. If the system was scaled up, there could be a serious consideration for more concrete domain models and database models, that way logic is not tied to either database operations or in-memory operations. What this means is that the current design relys on SQLalchemy-mapped models, a database/persistence side. So the sharpening would be making the model seperated to not rely on persistience specific models.
 
 ## State Management: Stateful vs Stateless API Design
 
+*"Explain which parts of your API are stateless and how each request carries what it needs."*
+
+*"Identify anywhere your system maintains state and the tradeoff you made."*
+
+*"If none, explain what feature would force you to introduce state."*
+
 ## REST API & Resource Design
+
+*"List your core resources and the naming/URL structure you chose."*
+
+*"Identify one resource you'd redesign and why."*
+
+*"Explain how your design supports the operations your client needs."*
+
+*"Note any departure from REST conventions and why it was the right call."*
 
 ## HTTP Methods, CRUD & Response Designs
 
+*"Map your CRUD operations to HTTP methods, noting departures from the typical mapping."*
+
+*"Explain how your API distinguishes categories of success/failure (not a status-code list)."*
+
+*"Identify one operation where getting this right (or wrong, then fixed) changed client behavior."*
+
 ## API Sepcificiation & Decumentation
+
+*"Describe how your API is documented and whether it's generated or maintained separately."*
+
+*"Include a screenshot/excerpt of a part of your spec you're proud of, and explain its value."*
+
+*"Identify any gap between docs and actual behavior, and how you'd close it."*
 
 ## Synchronous vs. Asynchronous API Design
 
+*"Identify one sync and one async (or should-be-async) endpoint, and your reasoning."*
+
+*"Explain what would break if this choice were reversed."*
+
+*"If everything is synchronous, explain what feature would force async."*
+
 ## API Testing & Conformance
 
+*"Describe your testing strategy: unit vs. integration, and why."*
+
+*"Explain how you verified conformance to your documented contract, not just manual "it works.""*
+
+*"Identify one bug your tests caught, or a known gap in coverage."*
+
 ## Real-World Grounding & Lessons Learned
+
+*"Connect one design decision to a real production concern (security, versioning, backwards compatibility, rate limiting, scaling)."*
+
+*"Reflect on what you'd do differently rebuilding the API layer today."*
+
+*"State where you used AI tools, and confirm you can defend every decision above without AI help."*

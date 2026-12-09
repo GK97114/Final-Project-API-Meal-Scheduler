@@ -1,5 +1,7 @@
 # Final Project Diet Scheduler API - Reflections
 
+https://github.com/GK97114/Final-Project-API-Meal-Scheduler
+
 ## Client-Server Architecture Reflection
 
 *"Describe your project's client and server components and how they communicate."*

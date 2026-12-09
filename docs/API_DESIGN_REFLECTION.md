@@ -131,30 +131,102 @@ The API reports a conflcit rather than implying the meal was recorded: this mean
 
 *"Describe how your API is documented and whether it's generated or maintained separately."*
 
+`openapi.json` is the machine readable API specification generated from FastAPI routes, schemas, and metadata. The `README.md` file also notates the APIs behavior and is manually edited, sometimes with AI assistance.
+
 *"Include a screenshot/excerpt of a part of your spec you're proud of, and explain its value."*
 
+In all honesty, the app is fairly trivial in its design, as there is no frontend to display the UI beyond using Swagger. That said, I could say that the authorization structure still took some consideration, as having more than just a simple end user and admin role required some extra configuration of routes and permissions. Still, the lessons learned from authoriztion leaves room to understanding more of the auth process, with the mermaid diagram below helping show the request flow protected by authoriztion and authentication.
+
+```mermaid
+flowchart TD
+    A["Request with Authorization: Bearer token"] --> B{"Token present and valid?"}
+    B -- "No" --> U["Reject: 401 Unauthorized"]
+    B -- "Yes" --> C["Map configured token to role and user ID"]
+    C --> D{"Matching persisted user exists<br/>with the same role?"}
+    D -- "No" --> U
+    D -- "Yes" --> E["CurrentActor is resolved"]
+
+    E --> F{"Actor role?"}
+
+    F -- "Admin" --> G["Broad access, including user and assignment administration"]
+    F -- "Provider" --> H["Can manage shared foods and assigned clients' planning data;<br/>cannot administer users/assignments or change meal status"]
+    F -- "Client" --> I["Can read own data and shared foods;<br/>can change status of own meals;<br/>cannot manage plans or goals"]
+
+    G --> J{"Role permits this operation?"}
+    H --> J
+    I --> J
+
+    J -- "No" --> K["Reject: 403 Forbidden"]
+    J -- "Yes" --> L{"Resource scope check needed?"}
+
+    L -- "No" --> M["Continue to operation"]
+    L -- "Yes" --> N{"Admin, resource owner,<br/>or assigned provider?"}
+    N -- "No" --> O["Reject: 403 or 404<br/>(some inaccessible resources are hidden)"]
+    N -- "Yes" --> P{"Action-specific business rule passes?"}
+    P -- "No" --> Q["Reject with a domain error<br/>(for example, invalid meal-state change)"]
+    P -- "Yes" --> M
+
+    M --> R["Execute operation and return response"]
+```
+
 *"Identify any gap between docs and actual behavior, and how you'd close it."*
+
+*"Alembic scaffold; not used by current workflow"* is mentioned in the file strcuture and is present in the folder structure. Migrations was something that was an early idea that got scrapped later down. It was to use Alembic migration library to be able to migrate the database. Implementing it would have required more time, and it was more of a stretch goal.
 
 ## Synchronous vs. Asynchronous API Design
 
 *"Identify one sync and one async (or should-be-async) endpoint, and your reasoning."*
 
+*"If everything is synchronous, explain what feature would force async."*
+
+Currently, every route is synchronous, due to the current implemenation having synchronous services, SQLAlchemy sessions, and or access in-memory data synchronously.
+
+Really, there is no good existing endpoint in my current app that could be a good canadite for asynchronous operations, and more likely it would need to be a new endpoint for a new service. Some ideas can be like getting real nutrient data from an external API, something that can wait as to not block the event chain.
+
 *"Explain what would break if this choice were reversed."*
 
-*"If everything is synchronous, explain what feature would force async."*
+N/A
 
 ## API Testing & Conformance
 
 *"Describe your testing strategy: unit vs. integration, and why."*
 
+I used both unit and integration tests to verify behavior. I used `pytest` for the test runner, with the service tests using a fresh `InMemoryStore` to test the services in isolation. Mocks are also used for database tests that need them, using a mocked repository, rather than connecting to a real database.
+
+Integration tests use a disposable database that is seperate from the real running app, defined in the `.env.example`. The integration tests do need a docker container avalible to run on, as without it, it will not be able to peform the integration tests and will be skipped.
+
 *"Explain how you verified conformance to your documented contract, not just manual "it works.""*
 
+`test_openapi_spec.py` fetches the app's actual `/openapi.json` generated from FastAPI, validates it against the OpenAPI specs, and comapres it with:
+- expected routes
+- methods
+- response codes
+- request/response schemas
+- fields
+- required properties
+
+`test_openapi_get.py` uses Schemathesis to genreate GET requests from that same OpenAPI document and check that actual responses match the documented schemas.
+
+Additional tests were done for authentication, validation, and buisness rules as well.
+
 *"Identify one bug your tests caught, or a known gap in coverage."*
+
+Tests exposed updated ORM objects whose `updated_at` values were not available after the session closed. A patch was applied to fix the update/refresh handling in repositories and the planned-meal database service so responses could be serialized reliably.
 
 ## Real-World Grounding & Lessons Learned
 
 *"Connect one design decision to a real production concern (security, versioning, backwards compatibility, rate limiting, scaling)."*
 
+Authorization and Authentication used static bearer tokens for Deployability sake, and demonstrating basic role based permissions to route endpoints.
+
+In-memory data store was also implemented to be useful backup when the Docker Container and or PostgreSQL is unavailable, as well as being useful for tests.
+
 *"Reflect on what you'd do differently rebuilding the API layer today."*
 
+A full authorization and authenticaion suite, a real database migration script and lifecycle, and expanding the API's reslience with rate limits, API versioning, and backwards compatability.
+
 *"State where you used AI tools, and confirm you can defend every decision above without AI help."*
+
+Yes, AI tools were used to assist making many files. The general flow was for me to write a file that acts as the scaffolding for the rest of the related files to be created off of. For example, I would create a service file, and use class projects as reference to build them, and once I got the hang of it, let AI generate the rest, review it, and modify it if need be.
+
+I also used two files to assist in guiding and learning: `actionplan.md` which laid out the general development of the app, which also acted as a source of truth for the AI to follow as the app was being built. The other file, `actionsteps.md` were used to help me look back on the project and reference what steps were taken and trace back my steps towards building the project. Important libraries, functions, design patterns, etc. were all notated so that I could help remember why certain design decisions were made. Many of the discussion topics I had went into both of these files, and it helped me still learn and practice designing the app instead of just letting AI do everything: treating the AI as a tool is the ideal.
